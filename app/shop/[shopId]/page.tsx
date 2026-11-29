@@ -1,26 +1,35 @@
 import { Metadata } from "next";
 import { Suspense } from "react";
 import ShopDetailsClient from "./ShopDetailsClient";
+import { Product } from "../../../lib/types";
 
 // 1. Dynamic Metadata for WhatsApp/Google/Social Previews
-export async function generateMetadata({ params }: { params: Promise<{ shopId: string }> }): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: {
+  params: Promise<{ shopId: string }>;
+  searchParams: Promise<{ [key: string]: string | undefined }>;
+}): Promise<Metadata> {
   const awaitedParams = await params;
+  const awaitedSearchParams = await searchParams;
   const shopData = await getShopData(awaitedParams.shopId);
   const shop = shopData?.shop;
 
   if (!shop) return { title: "Shop Not Found" };
 
+  // Find the product if it's being highlighted
+  const productId = awaitedSearchParams.highlight;
+  const product = productId ? shop.products.find((p: Product) => (p as any).id === productId || (p as any)._id === productId) : null;
+
   return {
-    title: `${shop.name} | Tegami`,
-    description: shop.description || `Explore local products and deals at ${shop.name} on Tegami.`,
+    title: product ? `${product.name} | ${shop.name}` : `${shop.name} | Tegami`,
+    description: product ? `In stock at ${shop.name}: ₹${product.price}` : (shop.description || `Explore local products and deals at ${shop.name} on Tegami.`),
     openGraph: {
-      title: shop.name,
-      description: shop.description,
-      url: `https://avapp.in/shop/${awaitedParams.shopId}`,
+      title: product ? `${product.name} | ${shop.name}` : shop.name,
+      description: product ? `In stock at ${shop.name}: ₹${product.price}` : shop.description,
+      url: `https://avapp.in/shop/${awaitedParams.shopId}${productId ? `?highlight=${productId}` : ''}`,
       siteName: 'Tegami',
-      images: [
+      images: product ? [product.imageUrl] : [
         {
-          url: `https://api.avapp.in/shop/generate-qr/${awaitedParams.shopId}`, // Show QR in the preview!
+          url: `https://api.avapp.in/shop/generate-qr/${awaitedParams.shopId}`,
           width: 800,
           height: 800,
         },
