@@ -3,9 +3,9 @@
 import { useEffect, useState, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getUserIdFromToken } from "../../lib/api";
-import { 
-  getOwnerProducts, deleteProduct, updateProduct, updateStock, 
-  setPromotion, removePromotion, getStoreDescription, saveStoreDescription 
+import {
+  getOwnerProducts, deleteProduct, updateProduct, updateStock,
+  setPromotion, removePromotion, getStoreDescription, saveStoreDescription, getUserDetails
 } from "../../lib/api";
 import { Product } from "../../lib/types";
 import BottomNav from "../../components/BottomNav";
@@ -36,6 +36,7 @@ function MyShopContent() {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   const [currentSection, setCurrentSection] = useState(initialSection);
+  const [shop, setShop] = useState<{name: string, city?: string} | null>(null);
 
   // FIX: Listen for URL changes so clicking dashboard metrics updates the tab
   useEffect(() => {
@@ -61,7 +62,7 @@ function MyShopContent() {
   const [productToPromote, setProductToPromote] = useState<Product | null>(null);
   const [promoForm, setPromoForm] = useState({ salePrice: "", saleDescription: "", durationDays: "7" });
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
-  
+
   // Image Zoom State
   const [zoomGallery, setZoomGallery] = useState<{ images: string[], index: number } | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
@@ -128,7 +129,8 @@ function MyShopContent() {
     }
     fetchProducts();
     loadStoreDesc();
-    
+    loadShop();
+
     // Check local storage for camera consent
     const consent = localStorage.getItem(`camera_consent_${userId}`);
     if (consent === "true") setCameraConsentGiven(true);
@@ -139,7 +141,7 @@ function MyShopContent() {
     setIsLoading(true);
     try {
       const res = await getOwnerProducts(userId);
-      
+
       const mappedProducts = (res.products || []).map((p: any) => ({
         ...p,
         id: p._id || p.id || p.product_id,
@@ -166,6 +168,14 @@ function MyShopContent() {
       setStoreDescription(res.description || "");
       setOwnerPhone(res.phone || "");
       setInitialPhone(res.phone || "");
+    }
+  };
+
+  const loadShop = async () => {
+    if (!userId) return;
+    const user = await getUserDetails(userId);
+    if (user && user.shopName) {
+      setShop({ name: user.shopName, city: user.city });
     }
   };
 
@@ -488,13 +498,13 @@ function MyShopContent() {
                     )}
                   </div>
 
-                  {/* INFO */}
+                    {/* INFO */}
                   <div className="flex-1 ml-2.5 overflow-hidden flex flex-col gap-0.5">
                     <p className="text-[14px] font-semibold text-black truncate leading-tight">{product.name}</p>
                     <p className="text-[11px] text-[#757575] truncate leading-tight">
                       {product.category || "Others"}{updatedLabel}
                     </p>
-                    
+
                     <div className="flex items-center mt-0.5">
                       {currentlyOnSale && product.salePrice ? (
                         <>
@@ -506,17 +516,48 @@ function MyShopContent() {
                       )}
                     </div>
 
-                    <div className="mt-1">
-                      <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold ${isNoStock ? 'bg-[#B00020]/10 text-[#B00020]' : 'bg-[#10B981]/10 text-[#10B981]'}`}>
-                        {isNoStock ? "Out of Stock" : "In Stock"}
+                    <div className="flex items-center mt-1">
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-[4px] ${product.inStock ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                        {product.inStock ? "In Stock" : "Out of Stock"}
                       </span>
                     </div>
                   </div>
 
-                  {/* MENU */}
-                  <div className="relative">
-                    <button 
-                      onClick={() => setOpenMenuId(openMenuId === product.id ? null : (product.id || null))} 
+                  {/* ACTIONS (Share + Menu) */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={async () => {
+                        const locationPart = shop?.city ? ` (${shop.city})` : '';
+                        const message = `Fresh stock at ${shop?.name || 'our shop'}${locationPart}! 🔥\n\n*${product.name}* – ₹${product.price.toFixed(0)}\nCheck photos, store location & availability here:`;
+                        const shareData = {
+                          title: product.name,
+                          text: message,
+                          url: `https://tegami.avapp.in/product/${product.id}`,
+                        };
+                        try {
+                          if (navigator.share) {
+                            // On mobile, the native share sheet opens.
+                            // Note: Most apps will combine text + URL.
+                            await navigator.share({
+                              title: shareData.title,
+                              text: `${shareData.text} ${shareData.url}`,
+                              url: shareData.url,
+                            });
+                          } else {
+                            // Fallback for desktop: open WhatsApp directly
+                            window.open(`https://wa.me/?text=${encodeURIComponent(shareData.text + " " + shareData.url)}`, '_blank');
+                          }
+                        } catch (err) {
+                          console.error("Error sharing:", err);
+                        }
+                      }}
+                      className="p-2 text-[#6200EE] hover:bg-gray-50 rounded-full"
+                    >
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z"></path></svg>
+                    </button>
+
+                    <button
+                      onClick={() => setOpenMenuId(openMenuId === product.id ? null : (product.id || null))}
                       className="p-2 text-[#757575] hover:bg-gray-50 rounded-full"
                     >
                       <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" /></svg>
@@ -528,7 +569,7 @@ function MyShopContent() {
                           setEditingProductId(product.id);
                           setEditForm({ name: product.name, price: product.price.toString(), unit: product.unit, category: product.category || "Others" });
                         }} className="text-left px-4 py-2 text-[14px] text-black hover:bg-gray-50">Edit</button>
-                        
+
                         <button onClick={() => {
                           setOpenMenuId(null);
                           setProductToPromote(product);
@@ -536,14 +577,14 @@ function MyShopContent() {
                         }} className="text-left px-4 py-2 text-[14px] text-black hover:bg-gray-50">
                           {currentlyOnSale ? "Edit Sale" : "Promote"}
                         </button>
-                        
+
                         <button onClick={() => {
                           setOpenMenuId(null);
                           handleToggleStock(product);
                         }} className="text-left px-4 py-2 text-[14px] text-black hover:bg-gray-50">
                           {product.inStock ? "Stock Out" : "Stock In"}
                         </button>
-                        
+
                         <div className="h-px bg-[#E0E0E0] w-full my-1"></div>
                         <button onClick={() => {
                           setOpenMenuId(null);
