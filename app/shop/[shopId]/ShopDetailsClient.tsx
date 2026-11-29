@@ -48,6 +48,21 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
         () => console.log("Location denied")
       );
     }
+
+    // Check for productId in URL to highlight
+    const urlParams = new URLSearchParams(window.location.search);
+    const productIdToHighlight = urlParams.get("highlight");
+    if (productIdToHighlight) {
+        // We need to wait a moment for products to load, then scroll/highlight
+        setTimeout(() => {
+            const el = document.getElementById(`product-${productIdToHighlight}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('ring-4', 'ring-[#6200EE]', 'transition-all', 'duration-500');
+                setTimeout(() => el.classList.remove('ring-4', 'ring-[#6200EE]'), 2000);
+            }
+        }, 1000);
+    }
   }, [shopId]);
 
   useEffect(() => {
@@ -217,7 +232,9 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 pb-10">
             {filteredProducts.map((product) => (
-              <ShopProductCard key={product.id} product={product} shop={shop} userId={userId} shopId={shopId} />
+              <div key={product.id} id={`product-${product.id}`}>
+                <ShopProductCard product={product} shop={shop} userId={userId} shopId={shopId} />
+              </div>
             ))}
           </div>
         )}

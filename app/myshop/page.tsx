@@ -532,7 +532,7 @@ function MyShopContent() {
                         const shareData = {
                           title: product.name,
                           text: message,
-                          url: `https://tegami.avapp.in/product/${product.id}`,
+                          url: `https://tegami.avapp.in/shop/${userId}?highlight=${product.id}`, // Link directly to the shop page with highlight param
                         };
                         try {
                           if (navigator.share) {
