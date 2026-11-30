@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.av.projectav",
+      "sha256_cert_fingerprints": [
+        "14:31:30:47:EF:04:67:A2:FA:CA:D9:BF:75:98:56:37:03:2E:34:B4:42:01:B2:44:F0:0F:EA:27:38:7D:01:5E"
+      ]
+    }
+  }
+]
