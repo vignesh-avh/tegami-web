@@ -19,21 +19,24 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
 
   const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  // If customer arrived directly (QR / link or Google), phone back button goes to Home
+  // If customer arrived directly (shared link, QR or Google), nothing sits behind
+  // this page, so the phone's back button would leave the site. Put Home behind
+  // it so back always lands on Home. When the page was opened from inside the
+  // site (e.g. the shops list), the real previous page is kept instead.
   useEffect(() => {
-    // Check if the user has a "referrer" that isn't our own domain (meaning they came from Google)
     const referrer = document.referrer;
-    const isExternal = referrer && !referrer.includes(window.location.hostname);
+    const cameFromOurSite = referrer.includes(window.location.hostname) && window.history.length > 1;
+    if (cameFromOurSite) return;
 
-    // If external, force the back button to push to home
-    if (isExternal) {
-        window.history.pushState(null, "", window.location.href);
-        const onPopState = () => {
-            router.replace("/");
-        };
-        window.addEventListener("popstate", onPopState);
-        return () => window.removeEventListener("popstate", onPopState);
-    }
+    window.history.pushState({ tegamiHome: true }, "", "/");
+    window.history.pushState({ tegamiShop: true }, "", window.location.href);
+    const onPopState = (event: PopStateEvent) => {
+      if (event.state && event.state.tegamiHome) {
+        router.replace("/");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
   }, [router]);
 
   useEffect(() => {
@@ -138,13 +141,14 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
       <div className="sticky top-0 z-50 bg-white shadow-sm px-2 py-2 flex items-center justify-between">
         <button
           onClick={() => {
+            // Same rule as the phone back button: go to the previous page when
+            // there is one inside the site, otherwise always fall back to Home.
             const referrer = document.referrer;
-            const isExternal = referrer && !referrer.includes(window.location.hostname);
-
-            if (isExternal) {
-              router.push("/");
-            } else {
+            const cameFromOurSite = referrer.includes(window.location.hostname) && window.history.length > 1;
+            if (cameFromOurSite) {
               router.back();
+            } else {
+              router.push("/");
             }
           }}
           className="p-2 text-black"
