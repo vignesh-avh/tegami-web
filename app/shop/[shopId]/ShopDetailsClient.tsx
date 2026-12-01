@@ -24,20 +24,21 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   // it so back always lands on Home. When the page was opened from inside the
   // site (e.g. the shops list), the real previous page is kept instead.
   useEffect(() => {
-    const referrer = document.referrer;
-    const cameFromOurSite = referrer.includes(window.location.hostname) && window.history.length > 1;
-    if (cameFromOurSite) return;
+    // 1. If we already set this up, don't do it again
+    if (window.history.state?.tegamiShop === true) return;
 
-    window.history.pushState({ tegamiHome: true }, "", "/");
-    window.history.pushState({ tegamiShop: true }, "", window.location.href);
-    const onPopState = (event: PopStateEvent) => {
-      if (event.state && event.state.tegamiHome) {
-        router.replace("/");
-      }
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [router]);
+    // 2. Check if we came from our own site
+    const referrer = document.referrer;
+    const isInternal = window.history.state?.tegamiInternal === true ||
+                      (referrer && referrer.includes(window.location.hostname));
+
+    // 3. If it's a fresh visit to this page from outside (shared link),
+    // push Home (/) into the history so back leads there.
+    if (!isInternal) {
+      window.history.replaceState({ tegamiHome: true }, "", "/");
+      window.history.pushState({ tegamiShop: true }, "", window.location.href);
+    }
+  }, []);
 
   useEffect(() => {
     if (!shopId) return;
