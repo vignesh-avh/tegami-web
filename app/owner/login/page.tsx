@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { GoogleLogin } from "@react-oauth/google";
@@ -8,6 +8,20 @@ import { loginUser, googleAuth } from "../../../lib/api";
 
 export default function OwnerLogin() {
   const router = useRouter();
+
+  // Auth guard: redirect if already logged in as owner
+  useEffect(() => {
+    const token = localStorage.getItem("av_access_token");
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
+        if (payload.role === "owner") {
+          router.replace("/owner");
+        }
+      } catch {}
+    }
+  }, [router]);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -33,7 +47,7 @@ export default function OwnerLogin() {
     setIsLoading(false);
 
     if (res.success) {
-      router.push("/owner");
+      router.replace("/owner");
     } else {
       if (res.status === 400 || res.status === 401) setLoginError("Incorrect email or password.");
       else setLoginError("Unable to log in right now. Please try again.");
@@ -124,7 +138,6 @@ export default function OwnerLogin() {
           <div className="flex-1 h-px bg-[#E0E0E0]/50"></div>
         </div>
 
-        <div className="relative w-full">
         <div className="w-full flex justify-center">
           <GoogleLogin
             onSuccess={async (credentialResponse) => {
@@ -133,7 +146,7 @@ export default function OwnerLogin() {
               const res = await googleAuth({ token: credentialResponse.credential, role: "owner" });
               setIsGoogleLoading(false);
               if (res.success) {
-                router.push("/owner");
+                router.replace("/owner");
               } else {
                 setLoginError("Google login failed. Please try again.");
               }
@@ -145,27 +158,6 @@ export default function OwnerLogin() {
             shape="pill"
             text="signin_with"
           />
-        </div>
-          
-          {!isLoading && !isGoogleLoading && (
-            <div className="absolute inset-0 opacity-0 overflow-hidden cursor-pointer flex justify-center items-center">
-              <GoogleLogin
-                onSuccess={async (credentialResponse) => {
-                  if (!credentialResponse.credential) return;
-                  setIsGoogleLoading(true);
-                  const res = await googleAuth({ token: credentialResponse.credential, role: "owner" });
-                  setIsGoogleLoading(false);
-                  if (res.success) {
-                    router.push("/owner");
-                  } else {
-                    setLoginError("Google login failed. Please try again.");
-                  }
-                }}
-                onError={() => setLoginError("Google login failed.")}
-                width="400"
-              />
-            </div>
-          )}
         </div>
 
         <div className="mt-5 text-center text-[14px] text-[#757575]">

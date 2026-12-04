@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { GoogleLogin } from "@react-oauth/google";
@@ -10,6 +10,21 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isOwner = searchParams.get("role") === "owner";
+
+  // Auth guard: redirect if already logged in
+  useEffect(() => {
+    const token = localStorage.getItem("av_access_token");
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
+        if (isOwner && payload.role === "owner") {
+          router.replace("/owner");
+        } else if (!isOwner && payload.role === "customer") {
+          router.replace("/");
+        }
+      } catch {}
+    }
+  }, [router, isOwner]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,9 +57,9 @@ function LoginContent() {
 
     if (res.success) {
       if (isOwner) {
-        router.push("/owner");
+        router.replace("/owner");
       } else {
-        router.push("/");
+        router.replace("/");
       }
     } else {
       if (res.status === 400 || res.status === 401) setLoginError("Incorrect email or password. Please check your details and try again.");
@@ -171,8 +186,7 @@ function LoginContent() {
           <div className="flex-1 h-px bg-[#E0E0E0]/50"></div>
         </div>
 
-        <div className="relative w-full">
-                  <div className="w-full flex justify-center">
+        <div className="w-full flex justify-center">
           <GoogleLogin
             onSuccess={async (credentialResponse) => {
               if (!credentialResponse.credential) return;
@@ -180,7 +194,7 @@ function LoginContent() {
               const res = await googleAuth({ token: credentialResponse.credential });
               setIsGoogleLoading(false);
               if (res.success) {
-                router.push(isOwner ? "/owner" : "/");
+                router.replace(isOwner ? "/owner" : "/");
               } else {
                 setLoginError("Google login failed. Please try again.");
               }
@@ -192,28 +206,6 @@ function LoginContent() {
             shape="pill"
             text="signin_with"
           />
-        </div>
-          
-          {/* Invisible Google Button Overlay */}
-          {!isLoading && !isGoogleLoading && (
-            <div className="absolute inset-0 opacity-0 overflow-hidden cursor-pointer flex justify-center items-center">
-              <GoogleLogin
-                onSuccess={async (credentialResponse) => {
-                  if (!credentialResponse.credential) return;
-                  setIsGoogleLoading(true);
-                  const res = await googleAuth({ token: credentialResponse.credential });
-                  setIsGoogleLoading(false);
-                  if (res.success) {
-                    router.push(isOwner ? "/owner" : "/");
-                  } else {
-                    setLoginError("Google login failed. Please try again.");
-                  }
-                }}
-                onError={() => setLoginError("Google login failed.")}
-                width="400"
-              />
-            </div>
-          )}
         </div>
 
         <div className="mt-5 text-center text-[14px] text-[#757575] pb-6">

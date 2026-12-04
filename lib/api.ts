@@ -88,7 +88,12 @@ export const googleAuth = async (data: { token: string, role?: string }) => {
 
 export const signupUser = async (data: SignupRequest) => {
   const res = await apiFetch("auth/signup", { method: "POST", body: JSON.stringify(data) });
-  return { success: res.ok, status: res.status };
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    console.error("Signup error:", res.status, errorData);
+    return { success: false, status: res.status, error: errorData };
+  }
+  return { success: true, status: res.status };
 };
 
 export const verifyOtp = async (email: string, otp: string) => {
@@ -409,7 +414,11 @@ export const getNavigationRoute = async (data: { user_lat: number, user_lng: num
 
 export const getAllShopLocations = async () => {
   const res = await apiFetch("all-shop-locations");
-  return res.ok ? res.json() : null;
+  if (res.ok) {
+    const data = await res.json();
+    return data?.shops || [];
+  }
+  return [];
 };
 
 export const getIncomingCustomers = async (ownerId: string) => {

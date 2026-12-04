@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { GoogleLogin } from "@react-oauth/google";
@@ -8,6 +8,19 @@ import { signupUser, verifyOtp, setToken, googleAuth } from "../../../lib/api";
 
 export default function OwnerSignup() {
   const router = useRouter();
+
+  // Auth guard: redirect if already logged in as owner
+  useEffect(() => {
+    const token = localStorage.getItem("av_access_token");
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
+        if (payload.role === "owner") {
+          router.replace("/owner/onboarding");
+        }
+      } catch {}
+    }
+  }, [router]);
 
   const [form, setForm] = useState({ fullName: "", email: "", city: "", password: "", mobileNumber: "" });
   const [errors, setErrors] = useState<any>({});
@@ -47,14 +60,17 @@ export default function OwnerSignup() {
     }
 
     setIsLoading(true);
-    const res = await signupUser({
+    const payload: any = {
       fullName: form.fullName.trim(),
       email: form.email.trim(),
       city: form.city.trim(),
       password: form.password,
       role: "owner",
-      mobileNumber: form.mobileNumber
-    });
+    };
+    if (form.mobileNumber && form.mobileNumber.trim()) {
+      payload.mobileNumber = form.mobileNumber.trim();
+    }
+    const res = await signupUser(payload);
     setIsLoading(false);
 
     if (res.success) {
@@ -92,7 +108,7 @@ export default function OwnerSignup() {
     if (!tempToken) return;
 
     setToken(tempToken);
-    router.push("/owner/onboarding");
+    router.replace("/owner/onboarding");
   };
 
   const handleGoogleSignup = () => {
@@ -202,12 +218,15 @@ export default function OwnerSignup() {
         {isOtpSent && !isOtpVerified && (
           <div className="mt-4 flex flex-col gap-4">
             <div>
-              <input 
-                placeholder="Enter 6-Digit OTP" 
-                value={otp} 
-                onChange={e => setOtp(e.target.value)} 
-                maxLength={6} 
-                className={`h-[56px] bg-[#E0E0E0]/30 rounded-[16px] px-4 w-full outline-none text-[16px] text-[#121212] transition-all ${errors.otp ? 'border border-[#B00020]' : 'border border-transparent focus:border-[#6200EE]/50'}`} 
+              <input
+                placeholder="Enter 6-Digit OTP"
+                value={otp}
+                onChange={e => setOtp(e.target.value)}
+                maxLength={6}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                className={`h-[56px] bg-[#E0E0E0]/30 rounded-[16px] px-4 w-full outline-none text-[16px] text-[#121212] transition-all ${errors.otp ? 'border border-[#B00020]' : 'border border-transparent focus:border-[#6200EE]/50'}`}
               />
               {errors.otp && <p className="text-[#B00020] text-[12px] mt-1.5 ml-2">{errors.otp}</p>}
             </div>
@@ -319,7 +338,7 @@ export default function OwnerSignup() {
                   const res = await googleAuth({ token: credentialResponse.credential, role: "owner" });
                   setIsGoogleLoading(false);
                   if (res.success) {
-                    router.push("/owner/onboarding");
+                    router.replace("/owner/onboarding");
                   } else {
                     setSignupError("Google signup failed. Please try again.");
                   }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getUserIdFromToken, getDashboardMetrics, getShopPerformance, getShopDetails, getToken, getUserDetails } from "../../lib/api";
+import { getUserIdFromToken, getDashboardMetrics, getShopPerformance, getShopDetails, getToken, getUserDetails, getAllShopLocations } from "../../lib/api";
 import { DashboardMetrics, PerformanceData, ShopDetails, UserDetails, ShopLocationMapData } from "../../lib/types";
 import ProfileSidebar from "../../components/ProfileSidebar";
 import BottomNav from "../../components/BottomNav";
@@ -24,23 +24,25 @@ export default function OwnerDashboard() {
   const token = getToken();
 
   useEffect(() => {
+    // Auth handled by layout.tsx - this runs only when authenticated
     if (!ownerId && !token) {
-      router.push("/owner/login");
       return;
     }
 
     const fetchData = async () => {
       try {
-        const [m, p, s, u] = await Promise.all([
+        const [m, p, s, u, shops] = await Promise.all([
           getDashboardMetrics(ownerId || ""),
           getShopPerformance(ownerId || ""),
           getShopDetails(ownerId || ""),
-          getUserDetails(ownerId || "")
+          getUserDetails(ownerId || ""),
+          getAllShopLocations()
         ]);
         if (m) setMetrics(m);
         if (p) setPerformance(p.performance || []);
         if (s) setShop(s.shop);
         if (u) setUserDetails(u);
+        if (shops) setAllShopLocations(shops);
       } catch (err) {
         console.error("Failed to fetch owner data", err);
       } finally {
@@ -285,15 +287,16 @@ function MetricCard({ title, value, icon, isError = false, onClick }: { title: s
 }
 
 function PerformanceLineChart({ data }: { data: PerformanceData[] }) {
-  const chartData = data; 
+  const chartData = data;
   const height = 150;
   const padding = 10;
   const pointSpacing = 40; // Space between days
   const width = Math.max(chartData.length * pointSpacing, 300);
-  
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
   const maxVal = Math.max(
     ...chartData.map(d => Math.max(d.sales, d.views)),
-    10 
+    10
   );
 
   const getSmoothPath = (key: 'sales' | 'views') => {
@@ -316,6 +319,17 @@ function PerformanceLineChart({ data }: { data: PerformanceData[] }) {
     return path;
   };
 
+  // Auto-scroll to show today's data (right side) on mount
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      // Scroll to show the last ~7 days (today on far right)
+      const containerWidth = scrollContainerRef.current.clientWidth;
+      const maxScroll = scrollContainerRef.current.scrollWidth - containerWidth;
+      // Scroll to position where today is visible on right
+      scrollContainerRef.current.scrollLeft = Math.max(0, maxScroll - 40); // Leave small margin
+    }
+  }, []);
+
   return (
     <div className="flex w-full h-full">
       {/* Y-AXIS LABELS (Exactly like Kotlin) */}
@@ -326,7 +340,7 @@ function PerformanceLineChart({ data }: { data: PerformanceData[] }) {
       </div>
 
       {/* SCROLLABLE CHART AREA */}
-      <div className="flex-1 overflow-x-auto no-scrollbar relative">
+      <div ref={scrollContainerRef} className="flex-1 overflow-x-auto no-scrollbar relative">
         <div style={{ width: `${width}px` }} className="h-full relative">
           <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full overflow-visible" preserveAspectRatio="none">
             {/* Grid lines */}
@@ -338,7 +352,7 @@ function PerformanceLineChart({ data }: { data: PerformanceData[] }) {
             <path d={getSmoothPath('views')} fill="none" stroke="#3498DB" strokeWidth="2.5" />
             {/* Sales Line (Green) */}
             <path d={getSmoothPath('sales')} fill="none" stroke="#2ECC71" strokeWidth="3.5" />
-            
+
             {/* Data Dots for Sales */}
             {chartData.map((d, i) => {
               const x = padding + (i * pointSpacing);
@@ -346,7 +360,7 @@ function PerformanceLineChart({ data }: { data: PerformanceData[] }) {
               return <circle key={i} cx={x} cy={y} r="3" fill="#2ECC71" />
             })}
           </svg>
-          
+
           {/* X-Axis Labels (Positioned under dots) */}
           <div className="absolute bottom-0 left-0 w-full flex">
             {chartData.map((d, i) => (

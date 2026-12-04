@@ -501,14 +501,19 @@ export interface CustomerLocationUpdate {
 }
 
 export interface IncomingCustomer {
-  customerId: string;
-  customerName: string;
+  customer_id: string;
+  customer_name: string;
   latitude?: number;
   longitude?: number;
   eta?: string;
-  routePolyline?: string;
+  route_polyline?: string;
   heading?: number;
   isStale: boolean;
+
+  // CamelCase aliases for internal use
+  customerId?: string;
+  customerName?: string;
+  routePolyline?: string;
 }
 
 export interface IncomingCustomersResponse {

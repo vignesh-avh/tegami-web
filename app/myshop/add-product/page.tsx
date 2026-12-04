@@ -15,7 +15,7 @@ export default function AddProductScreen() {
     if (idOrUrl.startsWith('http')) return idOrUrl;
     return `https://api.avapp.in/temp/${idOrUrl}`;
   };
-  
+
   // States
   const [view, setView] = useState<'CAMERA' | 'PROCESSING' | 'GRID' | 'GALLERY_GRID'>('CAMERA');
   const [isMultiMode, setIsMultiMode] = useState(false);
@@ -26,16 +26,16 @@ export default function AddProductScreen() {
 
   const [scannedProducts, setScannedProducts] = useState<ScannedProduct[]>([]);
   const [galleryProducts, setGalleryProducts] = useState<GalleryScannedProduct[]>([]);
-  
+
   const [isSaving, setIsSaving] = useState(false);
   const [savedCount, setSavedCount] = useState(0);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
-  
+
   // Camera Refs & State
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
-  
+
   // Edit Modal State
   const [editingProduct, setEditingProduct] = useState<ScannedProduct | null>(null);
 
@@ -61,8 +61,8 @@ export default function AddProductScreen() {
 
   const startCamera = async () => {
     try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ 
-        video: { facingMode: "environment" } 
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" }
       });
       setStream(mediaStream);
       if (videoRef.current) {
@@ -120,11 +120,11 @@ export default function AddProductScreen() {
   const handleGallerySelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       // Convert FileList to Array immediately
-      const files = Array.from(e.target.files); 
+      const files = Array.from(e.target.files);
       setView('PROCESSING');
-      
+
       const results: GalleryScannedProduct[] = [];
-      
+
       // Process all selected images
       for (const file of files) {
         const res = await uploadAndPredict(file);
@@ -153,11 +153,11 @@ export default function AddProductScreen() {
           });
         }
       }
-      
+
       // Add to existing if they are adding more, or replace
       setGalleryProducts(results);
       setView('GALLERY_GRID');
-      
+
       // Reset the input value so the same files can be selected again if needed
       e.target.value = '';
     }
@@ -167,8 +167,8 @@ export default function AddProductScreen() {
   const processImages = async (bundles: { primary: File; extras: File[] }[]) => {
     if (bundles.length === 0) return;
     setView('PROCESSING');
-    setBatchedFiles([]); 
-    
+    setBatchedFiles([]);
+
     const results: ScannedProduct[] = [];
     let failedCount = 0;
 
@@ -202,7 +202,7 @@ export default function AddProductScreen() {
               catalogImageUrl: res.catalog_image_url,
               isProcessing: false,
               extraFiles: bundle.extras,
-              extraTempIds: extraIds 
+              extraTempIds: extraIds
             } as ScannedProduct;
           } else {
             failedCount++;
@@ -217,7 +217,7 @@ export default function AddProductScreen() {
       const chunkResults = await Promise.all(promises);
       chunkResults.forEach(r => { if (r) results.push(r); });
     }
-    
+
     if (failedCount > 0) {
       alert(`Failed to process ${failedCount} image(s). Please try again.`);
     }
@@ -230,7 +230,7 @@ export default function AddProductScreen() {
   const saveAllProducts = async () => {
     if (!userId || isSaving) return;
     setIsSaving(true);
-    
+
     const isGallery = view === 'GALLERY_GRID';
     const productsToSave = isGallery ? galleryProducts : scannedProducts;
 
@@ -260,7 +260,7 @@ export default function AddProductScreen() {
       if (isGallery) {
         const gp = p as GalleryScannedProduct;
         skipExtraBgRemoval = gp.selectedSide === 'Original';
-        
+
         if (skipExtraBgRemoval) {
            // If using "My Photo", we need to upload it if we haven't already
            primaryTempId = gp.originalS3Url || '';
@@ -271,7 +271,7 @@ export default function AddProductScreen() {
         } else {
            primaryTempId = gp.bgRemovedUrl || '';
         }
-        
+
         // Upload any new extra images added from the gallery grid
         for (const f of gp.extraFiles) {
            const res = await uploadAndPredict(f, true);
@@ -328,7 +328,7 @@ export default function AddProductScreen() {
 
   return (
     <div className="min-h-screen bg-[#F5F5F5] flex flex-col font-sans">
-      
+
       {/* HEADER */}
       <div className="px-4 py-3 bg-white shadow-sm flex items-center sticky top-0 z-50">
         <button onClick={() => {
@@ -350,7 +350,7 @@ export default function AddProductScreen() {
         <div className="flex-1 relative flex flex-col bg-black">
           <video ref={videoRef} autoPlay playsInline className="absolute inset-0 w-full h-full object-cover" />
           <canvas ref={canvasRef} className="hidden" />
-          
+
                     {/* Reticle Overlay */}
           <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
             <div className="w-[80%] h-[55%] border-4 border-green-500 rounded-lg relative">
@@ -367,7 +367,7 @@ export default function AddProductScreen() {
 
           {/* Controls */}
           <div className="absolute bottom-0 left-0 right-0 p-6 flex flex-col items-center bg-gradient-to-t from-black/80 to-transparent">
-            
+
             {/* Mode Toggle */}
             <div className="flex bg-gray-800 rounded-full p-1 mb-2">
               <button onClick={() => { setIsMultiMode(false); setCurrentPrimary(null); setCurrentExtras([]); }} className={`px-4 py-2 rounded-full text-xs font-bold ${!isMultiMode ? 'bg-[#6200EE] text-white' : 'text-gray-400'}`}>Single</button>
@@ -398,12 +398,12 @@ export default function AddProductScreen() {
                             {/* Gallery Button */}
               <label className="w-12 h-12 bg-gray-800 rounded-full flex items-center justify-center cursor-pointer">
                 {/* FIXED: Explicitly added multiple to allow picking multiple photos */}
-                <input 
-                  type="file" 
-                  accept="image/*" 
-                  multiple 
-                  className="hidden" 
-                  onChange={handleGallerySelect} 
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={handleGallerySelect}
                 />
                 <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
               </label>
@@ -416,14 +416,14 @@ export default function AddProductScreen() {
                             {/* Next / Process Batch Button */}
               <div className="w-16 h-12 flex flex-col items-center justify-center space-y-1">
                 {isMultiMode && (
-                  <button 
+                  <button
                     disabled={!currentPrimary}
-                    onClick={() => { 
+                    onClick={() => {
                       if (!currentPrimary) return;
-                      setBatchedFiles(prev => [...prev, { primary: currentPrimary, extras: currentExtras }]); 
-                      setCurrentPrimary(null); 
-                      setCurrentExtras([]); 
-                    }} 
+                      setBatchedFiles(prev => [...prev, { primary: currentPrimary, extras: currentExtras }]);
+                      setCurrentPrimary(null);
+                      setCurrentExtras([]);
+                    }}
                     className={`font-bold text-[10px] px-2 py-1 rounded ${currentPrimary ? 'bg-white text-black' : 'bg-gray-500 text-gray-300'}`}
                   >
                     Next
@@ -449,132 +449,145 @@ export default function AddProductScreen() {
         </div>
       )}
 
-      {/* GRID VIEW */}
+      {/* GRID VIEW - Camera Verification Grid (matches Android VerificationGridView) */}
       {view === 'GRID' && (
         <div className="flex-1 flex flex-col p-4">
-          <div className="mb-4">
-            <h2 className="text-[16px] font-bold text-black">Products Ready ({scannedProducts.length})</h2>
-            <p className="text-[12px] text-gray-500">Tap any product to edit its details.</p>
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-black mb-1">Products Ready ({scannedProducts.length})</h2>
+            <p className="text-[12px] text-gray-500">Tap any product to edit details.</p>
           </div>
 
-          <div className="flex-1 overflow-y-auto grid grid-cols-2 gap-3 pb-24">
-            {scannedProducts.map((product) => {
-              // NEW: Check if this specific product is invalid
-              const isInvalid = product.predictedName.trim() === "" || parseFloat(product.predictedPrice) <= 0;
-              const needsAttention = showValidationErrors && isInvalid;
+          {/* Responsive Grid - Adaptive like Android GridCells.Adaptive(150dp) */}
+          <div className="flex-1 overflow-y-auto pb-20">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+              {scannedProducts.map((product) => {
+                const isInvalid = product.predictedName.trim() === "" || parseFloat(product.predictedPrice) <= 0;
+                const needsAttention = showValidationErrors && isInvalid;
 
-              return (
-                <div 
-                  key={product.id} 
-                  onClick={() => setEditingProduct(product)} 
-                  className={`bg-white rounded-xl shadow-sm border p-3 flex flex-col relative cursor-pointer transition-colors ${
-                    needsAttention ? 'border-red-500 border-2 bg-red-50' : 'border-gray-200'
-                  }`}
-                >
-                  {needsAttention && (
-                    <span className="text-[10px] font-bold text-red-500 mb-1">Missing Info</span>
-                  )}
-                  
-                  <button onClick={(e) => { e.stopPropagation(); setScannedProducts(prev => prev.filter(p => p.id !== product.id)); }} className="absolute top-2 right-2 bg-white/80 rounded-full p-1 z-10">
-                     <svg className="w-4 h-4 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                  </button>
-                  
-                  <img src={product.previewUrl} alt={product.predictedName} className="w-full aspect-square object-contain bg-gray-50 rounded-lg mb-2" />
-                  <p className={`text-[14px] font-bold line-clamp-2 ${!product.predictedName ? 'text-red-500' : 'text-black'}`}>
-                    {product.predictedName || "Tap to add name"}
-                  </p>
-                  <p className="text-[12px] text-gray-500">{product.predictedCategory}</p>
-                  <p className={`text-[14px] font-bold mt-1 ${parseFloat(product.predictedPrice) <= 0 ? 'text-red-500' : 'text-black'}`}>
-                    ₹{product.predictedPrice || "0"} / {product.predictedUnit.replace('per_', '')}
-                  </p>
-                </div>
-              );
-            })}
+                return (
+                  <div
+                    key={product.id}
+                    onClick={() => setEditingProduct(product)}
+                    className={`bg-white rounded-[12px] shadow-sm border p-3 flex flex-col cursor-pointer transition-colors ${
+                      needsAttention ? 'border-red-500 border-2 bg-red-50' : 'border-gray-200'
+                    }`}
+                  >
+                    <button onClick={(e) => { e.stopPropagation(); setScannedProducts(prev => prev.filter(p => p.id !== product.id)); }} className="absolute top-2 right-2 w-7 h-7 bg-white/90 rounded-full flex items-center justify-center z-10 hover:bg-white">
+                       <svg className="w-3.5 h-3.5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+
+                    {/* Image - Square with Fit scale (shows full product, not cropped) */}
+                    <div className="w-full aspect-square bg-gray-50 rounded-[8px] mb-2 relative overflow-hidden">
+                      <img src={product.previewUrl} alt={product.predictedName} className="w-full h-full object-contain p-1" />
+                      {product.catalogImageUrl && (
+                        <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded">
+                          {product.tempImageId === product.catalogImageUrl ? 'Catalog' : 'AI Enhanced'}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className={`text-[13px] font-semibold line-clamp-2 min-h-[2.5rem] ${!product.predictedName ? 'text-red-500' : 'text-black'}`}>
+                      {product.predictedName || "Tap to add name"}
+                    </p>
+                    <p className="text-[11px] text-gray-500 mb-1">{product.predictedCategory}</p>
+                    <div className="flex items-center justify-between mt-auto pt-1">
+                      <p className={`text-[13px] font-bold ${parseFloat(product.predictedPrice) <= 0 ? 'text-red-500' : 'text-black'}`}>
+                        ₹{product.predictedPrice || "0"} / {product.predictedUnit.replace('per_', '')}
+                      </p>
+                      {product.aiConfidence === 'low' && product.predictedName && (
+                        <span className="text-[9px] font-medium text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Low confidence</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           {/* Save Button */}
           <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200">
-             <button onClick={saveAllProducts} disabled={isSaving} className="w-full bg-[#6200EE] text-white font-bold py-4 rounded-full shadow-lg disabled:opacity-50">
+             <button onClick={saveAllProducts} disabled={isSaving} className="w-full bg-[#6200EE] text-white font-bold py-3.5 rounded-full shadow-lg disabled:opacity-50">
                {isSaving ? `Uploading...` : `Add ${scannedProducts.length} Products`}
              </button>
           </div>
         </div>
       )}
 
-            {/* GALLERY GRID VIEW */}
+            {/* GALLERY GRID VIEW - Gallery Verification (matches Android GalleryVerificationGridView) */}
       {view === 'GALLERY_GRID' && (
         <div className="flex-1 flex flex-col p-4">
-          <div className="mb-4">
-            <h2 className="text-[16px] font-bold text-black">Pick the best photo</h2>
+          <div className="mb-3">
+            <h2 className="text-[16px] font-semibold text-black mb-1">Pick the best photo</h2>
             <p className="text-[12px] text-gray-500">Select original or clean background. Tap to edit details.</p>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-4 pb-24">
+          {/* Vertical List like Android LazyColumn */}
+          <div className="flex-1 overflow-y-auto space-y-3 pb-20">
             {galleryProducts.map((product) => (
-              <div key={product.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 relative">
+              <div key={product.id} className="bg-white rounded-[12px] shadow-sm border border-gray-200 p-3 relative">
                 <div className="flex justify-between items-center mb-2">
-                   <button className="text-xs font-bold text-[#6200EE] flex items-center">
-                     <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+                   <button className="text-xs font-semibold text-[#6200EE] flex items-center">
+                     <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                      Crop
                    </button>
-                   <div className="flex space-x-2">
-                     <button onClick={() => setEditingProduct(product as any)} className="text-xs border border-gray-300 px-3 py-1 rounded">Edit</button>
+                   <div className="flex space-x-1.5">
+                     <button onClick={() => setEditingProduct(product as any)} className="text-xs border border-gray-300 px-2.5 py-0.5 rounded-[6px]">Edit</button>
                      <button onClick={() => setGalleryProducts(prev => prev.filter(p => p.id !== product.id))} className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center">
                        <svg className="w-3 h-3 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                      </button>
                    </div>
                 </div>
 
-                {/* Side-by-side Photos */}
-                <div className="flex space-x-2 mb-3">
-                   <div onClick={() => setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, selectedSide: 'Original'} : p))} className={`flex-1 rounded-lg border-2 overflow-hidden cursor-pointer ${product.selectedSide === 'Original' ? 'border-[#6200EE]' : 'border-transparent'}`}>
+                {/* Side-by-side Photo Tiles (matches Android GalleryPhotoTile) */}
+                <div className="flex gap-2 mb-2">
+                   <div onClick={() => setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, selectedSide: 'Original'} : p))} className={`flex-1 rounded-[8px] border-2 overflow-hidden cursor-pointer ${product.selectedSide === 'Original' ? 'border-[#6200EE]' : 'border-gray-200'}`}>
                      <img src={product.localUrl} className="w-full aspect-square object-cover" />
-                     <p className="text-center text-[10px] py-1 bg-gray-50">My photo</p>
+                     <p className="text-center text-[10px] py-1 bg-gray-50 border-t border-gray-100">My photo</p>
                    </div>
-                   <div onClick={() => product.bgRemovedUrl && setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, selectedSide: 'BackgroundRemoved'} : p))} className={`flex-1 rounded-lg border-2 overflow-hidden cursor-pointer ${product.selectedSide === 'BackgroundRemoved' ? 'border-[#6200EE]' : 'border-transparent'}`}>
+                   <div onClick={() => product.bgRemovedUrl && setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, selectedSide: 'BackgroundRemoved'} : p))} className={`flex-1 rounded-[8px] border-2 overflow-hidden cursor-pointer ${product.selectedSide === 'BackgroundRemoved' ? 'border-[#6200EE]' : 'border-gray-200'}`}>
                      {product.bgRemovedUrl ? (
                        <img src={getImageUrl(product.bgRemovedUrl)} className="w-full aspect-square object-cover bg-gray-50" />
                      ) : (
                        <div className="w-full aspect-square bg-gray-100 flex items-center justify-center text-xs text-gray-400">No Clean BG</div>
                      )}
-                     <p className="text-center text-[10px] py-1 bg-gray-50">Clean background</p>
+                     <p className="text-center text-[10px] py-1 bg-gray-50 border-t border-gray-100">Clean BG</p>
                    </div>
                 </div>
 
-                {/* Extra Images Row */}
-                <div className="flex items-center justify-between mt-2">
+                {/* Extra Images Row - compact like Android */}
+                <div className="flex items-center justify-between">
                   <span className="text-[10px] text-gray-500">More photos ({product.extraFiles.length}/3)</span>
-                  <div className="flex space-x-2">
-                                        {product.extraFiles.map((f: File, i: number) => (
-                      <div key={i} className="relative w-8 h-8 rounded overflow-hidden">
+                  <div className="flex gap-1.5">
+                    {product.extraFiles.map((f: File, i: number) => (
+                      <div key={i} className="relative w-7 h-7 rounded-[6px] overflow-hidden">
                         <img src={URL.createObjectURL(f)} className="w-full h-full object-cover" />
-                        <button onClick={() => setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, extraFiles: p.extraFiles.filter((_: File, idx: number) => idx !== i)} : p))} className="absolute top-0 right-0 bg-black/50 text-white rounded-full p-[1px]">
-                           <svg className="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                        <button onClick={() => setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, extraFiles: p.extraFiles.filter((_: File, idx: number) => idx !== i)} : p))} className="absolute top-0 right-0 bg-black/60 text-white rounded-full p-[2px]">
+                           <svg className="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
                         </button>
                       </div>
                     ))}
                     {product.extraFiles.length < 3 && (
-                      <label className="w-8 h-8 rounded bg-gray-200 flex items-center justify-center cursor-pointer">
+                      <label className="w-7 h-7 rounded-[6px] bg-gray-100 flex items-center justify-center cursor-pointer">
                         <input type="file" accept="image/*" className="hidden" onChange={(e) => {
                           if (e.target.files && e.target.files[0]) {
                             const f = e.target.files[0];
                             setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, extraFiles: [...p.extraFiles, f]} : p));
                           }
                         }} />
-                        <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
+                        <svg className="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
                       </label>
                     )}
                   </div>
                 </div>
 
-                <p className="text-[14px] font-bold text-black mt-2 truncate">{product.predictedName || "Tap Edit to add name"}</p>
-                <p className="text-[12px] text-gray-500">{product.predictedCategory} • ₹{product.predictedPrice}</p>
+                <p className="text-[13px] font-semibold text-black mt-2 truncate">{product.predictedName || "Tap Edit to add name"}</p>
+                <p className="text-[11px] text-gray-500">{product.predictedCategory} • ₹{product.predictedPrice}</p>
               </div>
             ))}
           </div>
 
           <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200">
-             <button onClick={saveAllProducts} disabled={isSaving} className="w-full bg-[#6200EE] text-white font-bold py-4 rounded-full shadow-lg disabled:opacity-50">
+             <button onClick={saveAllProducts} disabled={isSaving} className="w-full bg-[#6200EE] text-white font-bold py-3.5 rounded-full shadow-lg disabled:opacity-50">
                {isSaving ? `Uploading...` : `Add ${galleryProducts.length} Products`}
              </button>
           </div>
@@ -586,7 +599,7 @@ export default function AddProductScreen() {
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
           <div className="bg-white rounded-2xl p-6 w-full max-w-sm max-h-[90vh] overflow-y-auto">
             <h2 className="text-[20px] font-bold text-black mb-4">Edit Product</h2>
-            
+
             <div className="space-y-4">
               <div>
                 <label className="text-xs font-bold text-gray-500 mb-1 block">Product Name</label>

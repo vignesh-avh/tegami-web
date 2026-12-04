@@ -82,6 +82,26 @@ export function decodePolyline(encoded: string): { lat: number, lng: number }[] 
   return points;
 }
 
+// Truncate polyline to only show from current position to destination
+export function truncatePolyline(fullPath: { lat: number, lng: number }[], currentPos: [number, number]): [number, number][] {
+  const [currLng, currLat] = currentPos;
+
+  // Find the closest point on the polyline to current position
+  let closestIdx = 0;
+  let minDist = Infinity;
+
+  fullPath.forEach((point, idx) => {
+    const d = calculateDistance(point.lat, point.lng, currLat, currLng);
+    if (d < minDist) {
+      minDist = d;
+      closestIdx = idx;
+    }
+  });
+
+  // Return path from closest point onwards (in [lng, lat] format for maplibre)
+  return fullPath.slice(closestIdx).map(p => [p.lng, p.lat]);
+}
+
 // GpsKalmanFilter Ported to TypeScript
 export class GpsKalmanFilter {
   private estimatedLat = 0;

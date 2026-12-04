@@ -22,8 +22,8 @@ export default function ProfileSidebar({ isOpen, onClose }: { isOpen: boolean; o
   const handleLogout = () => {
     clearToken();
     onClose();
-    // FORCE HARD RELOAD to /welcome
-    window.location.href = "/welcome";
+    // Replace current history entry so back from welcome exits, not goes to previous page
+    window.location.replace("/welcome");
   };
 
   return (

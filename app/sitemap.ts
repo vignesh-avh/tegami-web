@@ -1,12 +1,13 @@
 import type { MetadataRoute } from "next";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Fetch shop IDs from the backend
+  // Fetch shop IDs and product IDs from the backend
   const res = await fetch("https://api.avapp.in/public/sitemap-urls");
 
   const staticRoutes = [
-    { url: "https://tegami.avapp.in", lastModified: new Date() },
-    { url: "https://tegami.avapp.in/welcome", lastModified: new Date() },
+    { url: "https://tegami.avapp.in", lastModified: new Date(), changeFrequency: "daily", priority: 1 },
+    { url: "https://tegami.avapp.in/welcome", lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
+    { url: "https://tegami.avapp.in/shops", lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
   ];
 
   if (!res.ok) {
@@ -14,10 +15,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const data = await res.json();
+
+  // Shop routes
   const shopRoutes = (data.shops || []).map((s: { id: string, updated_at: string }) => ({
     url: `https://tegami.avapp.in/shop/${s.id}`,
     lastModified: s.updated_at ? new Date(s.updated_at) : new Date(),
+    changeFrequency: "daily" as const,
+    priority: 0.8,
   }));
 
-  return [...staticRoutes, ...shopRoutes];
+  // Product routes - only include products from visible shops
+  const productRoutes = (data.products || []).map((p: { id: string, shop_id?: string, updated_at: string }) => ({
+    url: `https://tegami.avapp.in/product/${p.id}`,
+    lastModified: p.updated_at ? new Date(p.updated_at) : new Date(),
+    changeFrequency: "daily" as const,
+    priority: 0.7,
+  }));
+
+  return [...staticRoutes, ...shopRoutes, ...productRoutes];
 }

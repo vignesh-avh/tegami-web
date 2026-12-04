@@ -54,6 +54,9 @@ function MyShopContent() {
   const [recentlyUpdated, setRecentlyUpdated] = useState<Set<string>>(new Set());
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
+  // FAB Draggable Position State
+  const [fabOffset, setFabOffset] = useState({ x: 0, y: 0 });
+
   // Editing state
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ name: "", price: "", unit: "", category: "" });
@@ -524,7 +527,7 @@ function MyShopContent() {
                   </div>
 
                   {/* ACTIONS (Share + Menu) */}
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-1 relative">
                     <button
                       onClick={async () => {
                         const locationPart = shop?.city ? ` (${shop.city})` : '';
@@ -532,19 +535,16 @@ function MyShopContent() {
                         const shareData = {
                           title: product.name,
                           text: message,
-                          url: `https://tegami.avapp.in/shop/${userId}?highlight=${product.id}`, // Link directly to the shop page with highlight param
+                          url: `https://tegami.avapp.in/shop/${userId}?highlight=${product.id}`,
                         };
                         try {
                           if (navigator.share) {
-                            // On mobile, the native share sheet opens.
-                            // Note: Most apps will combine text + URL.
                             await navigator.share({
                               title: shareData.title,
                               text: `${shareData.text} ${shareData.url}`,
                               url: shareData.url,
                             });
                           } else {
-                            // Fallback for desktop: open WhatsApp directly
                             window.open(`https://wa.me/?text=${encodeURIComponent(shareData.text + " " + shareData.url)}`, '_blank');
                           }
                         } catch (err) {
@@ -563,7 +563,7 @@ function MyShopContent() {
                       <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" /></svg>
                     </button>
                     {openMenuId === product.id && (
-                      <div className="absolute right-0 top-10 w-40 bg-white rounded-[8px] shadow-xl border border-[#E0E0E0] z-50 flex flex-col overflow-hidden py-1">
+                      <div className="absolute right-0 top-full mt-1 w-40 bg-white rounded-[8px] shadow-xl border border-[#E0E0E0] z-50 flex flex-col overflow-hidden py-1">
                         <button onClick={() => {
                           setOpenMenuId(null);
                           setEditingProductId(product.id);
@@ -600,14 +600,61 @@ function MyShopContent() {
       </div>
       </div>
 
-      {/* FLOATING ACTION BUTTONS */}
-      <div className="fixed bottom-20 right-4 flex flex-col space-y-4 z-40">
-        <button onClick={() => setShowDescriptionDialog(true)} className="w-[48px] h-[48px] bg-[#E0D4F5] text-[#6200EE] rounded-full shadow-lg flex items-center justify-center transition-transform active:scale-95">
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-        </button>
-        <button onClick={handleAddProductClick} className="w-[56px] h-[56px] bg-[#03DAC5] text-black rounded-full shadow-lg flex items-center justify-center transition-transform active:scale-95">
-          <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
-        </button>
+      {/* FLOATING ACTION BUTTONS - Draggable like Android */}
+      <div className="fixed bottom-20 right-4 z-40">
+        <div
+          className="flex flex-col space-y-3 bg-transparent"
+          style={{
+            transform: `translate(${fabOffset.x}px, ${fabOffset.y}px)`,
+            touchAction: 'none'
+          }}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const startX = e.clientX - fabOffset.x;
+            const startY = e.clientY - fabOffset.y;
+            const onMouseMove = (e: MouseEvent) => {
+              setFabOffset({ x: e.clientX - startX, y: e.clientY - startY });
+            };
+            const onMouseUp = () => {
+              document.removeEventListener('mousemove', onMouseMove);
+              document.removeEventListener('mouseup', onMouseUp);
+            };
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mouseup', onMouseUp);
+          }}
+          onTouchStart={(e) => {
+            const touch = e.touches[0];
+            const startX = touch.clientX - fabOffset.x;
+            const startY = touch.clientY - fabOffset.y;
+            const onTouchMove = (e: TouchEvent) => {
+              e.preventDefault();
+              const touch = e.touches[0];
+              setFabOffset({ x: touch.clientX - startX, y: touch.clientY - startY });
+            };
+            const onTouchEnd = () => {
+              document.removeEventListener('touchmove', onTouchMove);
+              document.removeEventListener('touchend', onTouchEnd);
+            };
+            document.addEventListener('touchmove', onTouchMove, { passive: false });
+            document.addEventListener('touchend', onTouchEnd);
+          }}
+        >
+          {/* Description FAB - Purple (Android: primaryContainer) */}
+          <button
+            onClick={() => setShowDescriptionDialog(true)}
+            className="w-[48px] h-[48px] bg-[#E0D4F5] text-[#6200EE] rounded-full shadow-lg flex items-center justify-center transition-transform active:scale-95"
+          >
+            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          </button>
+
+          {/* Add Product FAB - Teal (Android: secondary) */}
+          <button
+            onClick={handleAddProductClick}
+            className="w-[56px] h-[56px] bg-[#03DAC5] text-black rounded-full shadow-lg flex items-center justify-center transition-transform active:scale-95"
+          >
+            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>
+          </button>
+        </div>
       </div>
 
       {/* IMAGE ZOOM MODAL */}

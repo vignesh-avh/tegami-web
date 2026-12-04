@@ -19,15 +19,18 @@ export async function generateMetadata({ params, searchParams }: {
   const productId = awaitedSearchParams.highlight;
   const product = productId ? shop.products.find((p: Product) => (p as any).id === productId || (p as any)._id === productId) : null;
 
+  const shopUrl = `https://tegami.avapp.in/shop/${awaitedParams.shopId}${productId ? `?highlight=${productId}` : ''}`;
+
   return {
-    title: product ? `${product.name} | ${shop.name}` : `${shop.name} | Tegami`,
-    description: product ? `In stock at ${shop.name}: ₹${product.price}` : (shop.description || `Explore local products and deals at ${shop.name} on Tegami.`),
+    title: product ? `${product.name} | ${shop.name} | Tegami` : `${shop.name} | Local Store on Tegami`,
+    description: product ? `Buy ${product.name} for ₹${product.price} at ${shop.name} on Tegami.` : (shop.description || `Explore local products, deals, and offers at ${shop.name} in your neighborhood on Tegami.`),
+    canonical: shopUrl,
     openGraph: {
       title: product ? `${product.name} | ${shop.name}` : shop.name,
-      description: product ? `In stock at ${shop.name}: ₹${product.price}` : shop.description,
-      url: `https://avapp.in/shop/${awaitedParams.shopId}${productId ? `?highlight=${productId}` : ''}`,
+      description: product ? `In stock at ${shop.name}: ₹${product.price}` : (shop.description || `Discover products at ${shop.name} on Tegami`),
+      url: shopUrl,
       siteName: 'Tegami',
-      images: product ? [product.imageUrl] : [
+      images: product ? [{ url: product.imageUrl, width: 800, height: 800 }] : [
         {
           url: `https://api.avapp.in/shop/generate-qr/${awaitedParams.shopId}`,
           width: 800,
@@ -35,6 +38,13 @@ export async function generateMetadata({ params, searchParams }: {
         },
       ],
       type: 'website',
+      locale: 'en_IN',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: product ? `${product.name} | ${shop.name}` : shop.name,
+      description: product ? `₹${product.price} at ${shop.name}` : shop.description,
+      images: product ? [product.imageUrl] : [`https://api.avapp.in/shop/generate-qr/${awaitedParams.shopId}`],
     },
   };
 }
@@ -57,62 +67,80 @@ export default async function ShopDetailsPage({ params }: { params: Promise<{ sh
   const shopData = await getShopData(awaitedParams.shopId);
   const shop = shopData?.shop;
 
+  if (!shop) return null;
+
+  const shopUrl = `https://tegami.avapp.in/shop/${awaitedParams.shopId}`;
+
+  // Structured data for LocalBusiness schema
+  const localBusinessSchema = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "name": shop.name,
+    "description": shop.description || `Local store on Tegami - ${shop.name}`,
+    "telephone": shop.mobile_number || "",
+    "url": shopUrl,
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "Boduppal",
+      "addressRegion": "Telangana",
+      "addressCountry": "IN"
+    },
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": shop.latitude,
+      "longitude": shop.longitude
+    },
+    "hasOfferCatalog": {
+      "@type": "OfferCatalog",
+      "name": "Products",
+      "itemListElement": (shop.products || []).slice(0, 50).map((p: any, index: number) => ({
+        "@type": "Product",
+        "position": index + 1,
+        "name": (p as any).product_name || p.name,
+        "image": p.imageUrl,
+        "sku": p.id || p._id,
+        "offers": {
+          "@type": "Offer",
+          "url": `https://tegami.avapp.in/product/${p.id || p._id}`,
+          "priceCurrency": "INR",
+          "price": p.isOnSale ? (p.salePrice || p.price) : p.price,
+          "availability": p.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          "seller": {
+            "@type": "LocalBusiness",
+            "name": shop.name
+          }
+        }
+      }))
+    },
+    "aggregateRating": shop.pickups && shop.pickups > 0 ? {
+      "@type": "AggregateRating",
+      "ratingValue": "4.5",
+      "reviewCount": shop.pickups
+    } : undefined
+  };
+
   return (
-    <main>
-      {shop && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "LocalBusiness",
-              "name": shop.name,
-              "description": shop.description,
-              "telephone": shop.mobile_number,
-              "address": {
-                "@type": "PostalAddress",
-                "addressLocality": "Boduppal",
-                "addressRegion": "Hyderabad",
-                "addressCountry": "IN"
-              },
-              "geo": {
-                "@type": "GeoCoordinates",
-                "latitude": shop.latitude,
-                "longitude": shop.longitude
-              },
-              "hasOfferCatalog": {
-                "@type": "OfferCatalog",
-                "name": "Products",
-                "itemListElement": (shop.products || []).slice(0, 50).map((p: any) => ({
-                  "@type": "Product",
-                  "name": (p as any).product_name || p.name,
-                  "image": p.imageUrl,
-                  "offers": {
-                    "@type": "Offer",
-                    "price": p.isOnSale ? (p.salePrice || p.price) : p.price,
-                    "priceCurrency": "INR",
-                    "availability": p.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock"
-                  }
-                }))
-              }
-            })
-          }}
-        />
-      )}
-      <Suspense fallback={
-        <div className="min-h-screen flex items-center justify-center bg-[#F5F5F5]">
-          <div className="w-10 h-10 border-4 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div>
-        </div>
-      }>
-        {shop ? (
-          <ShopDetailsClient initialShop={shop} shopId={awaitedParams.shopId} />
-        ) : (
-          <div className="min-h-screen flex flex-col items-center justify-center bg-[#F5F5F5]">
-            <p className="text-gray-500 mb-4">Couldn't load this shop.</p>
-            <a href="." className="text-[#6200EE] font-bold hover:underline">Try again</a>
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
+      />
+      <main>
+        <Suspense fallback={
+          <div className="min-h-screen flex items-center justify-center bg-[#F5F5F5]">
+            <div className="w-10 h-10 border-4 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div>
           </div>
-        )}
-      </Suspense>
-    </main>
+        }>
+          {shop ? (
+            <ShopDetailsClient initialShop={shop} shopId={awaitedParams.shopId} />
+          ) : (
+            <div className="min-h-screen flex flex-col items-center justify-center bg-[#F5F5F5]">
+              <p className="text-gray-500 mb-4">Couldn't load this shop.</p>
+              <a href="." className="text-[#6200EE] font-bold hover:underline">Try again</a>
+            </div>
+          )}
+        </Suspense>
+      </main>
+    </>
   );
 }

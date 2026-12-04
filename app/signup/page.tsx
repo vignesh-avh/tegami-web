@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { GoogleLogin } from "@react-oauth/google";
@@ -9,7 +9,22 @@ import { signupUser, verifyOtp, setToken, googleAuth } from "../../lib/api";
 function SignupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const role = searchParams.get("role") || "customer"; 
+  const role = searchParams.get("role") || "customer";
+
+  // Auth guard: redirect if already logged in
+  useEffect(() => {
+    const token = localStorage.getItem("av_access_token");
+    if (token) {
+      try {
+        const payload = JSON.parse(atob(token.split(".")[1]));
+        if (role === "owner" && payload.role === "owner") {
+          router.replace("/owner/onboarding");
+        } else if (role === "customer" && payload.role === "customer") {
+          router.replace("/");
+        }
+      } catch {}
+    }
+  }, [router, role]);
 
   const [form, setForm] = useState({ fullName: "", email: "", city: "", password: "", mobileNumber: "" });
   const [errors, setErrors] = useState<any>({});
@@ -49,14 +64,17 @@ function SignupContent() {
     }
 
     setIsLoading(true);
-    const res = await signupUser({
+    const payload: any = {
       fullName: form.fullName.trim(),
       email: form.email.trim(),
       city: form.city.trim(),
       password: form.password,
       role: role,
-      mobileNumber: form.mobileNumber
-    });
+    };
+    if (form.mobileNumber && form.mobileNumber.trim()) {
+      payload.mobileNumber = form.mobileNumber.trim();
+    }
+    const res = await signupUser(payload);
     setIsLoading(false);
 
     if (res.success) {
@@ -94,7 +112,7 @@ function SignupContent() {
     if (!tempToken) return;
 
     setToken(tempToken);
-    router.push(role === "owner" ? "/owner/onboarding" : "/");
+    router.replace(role === "owner" ? "/owner/onboarding" : "/");
   };
 
   const handleGoogleSignup = () => {
@@ -208,12 +226,15 @@ function SignupContent() {
         {isOtpSent && !isOtpVerified && (
           <div className="mt-4 flex flex-col gap-4">
             <div>
-              <input 
-                placeholder="Enter 6-Digit OTP" 
-                value={otp} 
-                onChange={e => setOtp(e.target.value)} 
-                maxLength={6} 
-                className={`h-[56px] bg-[#E0E0E0]/30 rounded-[16px] px-4 w-full outline-none text-[16px] text-[#121212] transition-all ${errors.otp ? 'border border-[#B00020]' : 'border border-transparent focus:border-[#6200EE]/50'}`} 
+              <input
+                placeholder="Enter 6-Digit OTP"
+                value={otp}
+                onChange={e => setOtp(e.target.value)}
+                maxLength={6}
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                className={`h-[56px] bg-[#E0E0E0]/30 rounded-[16px] px-4 w-full outline-none text-[16px] text-[#121212] transition-all ${errors.otp ? 'border border-[#B00020]' : 'border border-transparent focus:border-[#6200EE]/50'}`}
               />
               {errors.otp && <p className="text-[#B00020] text-[12px] mt-1.5 ml-2">{errors.otp}</p>}
             </div>
@@ -301,7 +322,7 @@ function SignupContent() {
                 const res = await googleAuth({ token: credentialResponse.credential, role });
                 setIsGoogleLoading(false);
                 if (res.success) {
-                  router.push(role === "owner" ? "/owner/onboarding" : "/");
+                  router.replace(role === "owner" ? "/owner/onboarding" : "/");
                 } else {
                   setSignupError("Google signup failed. Please try again.");
                 }
@@ -312,29 +333,10 @@ function SignupContent() {
               width="380"
               shape="pill"
               text="signup_with"
+              ux_mode="redirect"
             />
           </div>
         </div>
-          
-          {!isLoading && !isGoogleLoading && agreedToTerms && (
-            <div className="absolute inset-0 opacity-0 overflow-hidden cursor-pointer flex justify-center items-center">
-              <GoogleLogin
-                onSuccess={async (credentialResponse) => {
-                  if (!credentialResponse.credential) return;
-                  setIsGoogleLoading(true);
-                  const res = await googleAuth({ token: credentialResponse.credential, role });
-                  setIsGoogleLoading(false);
-                  if (res.success) {
-                    router.push(role === "owner" ? "/owner/onboarding" : "/");
-                  } else {
-                    setSignupError("Google signup failed. Please try again.");
-                  }
-                }}
-                onError={() => setSignupError("Google signup failed.")}
-                width="400"
-              />
-            </div>
-          )}
         </div>
 
         <div className="mt-5 text-center text-[14px] text-[#757575]">

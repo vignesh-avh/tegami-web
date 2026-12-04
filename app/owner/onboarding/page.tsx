@@ -96,7 +96,7 @@ export default function OnboardingScreen() {
     setIsSubmitting(false);
 
     if (res.success) {
-      router.push("/owner"); 
+      router.replace("/owner");
     } else {
       setSubmitError("We couldn't save your shop details. Please try again.");
     }
