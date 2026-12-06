@@ -10,10 +10,8 @@ import {
   respondToReview,
   getCoverUploadUrl,
   updateShopCover,
-  getStoreDescription,
+    getStoreDescription,
   saveStoreDescription,
-  debugS3Cors,
-  applyS3Cors,
   uploadCoverDirect
 } from "../../../lib/api";
 import {
@@ -24,6 +22,47 @@ import {
 import ProfileSidebar from "../../../components/ProfileSidebar";
 import BottomNav from "../../../components/BottomNav";
 import Cropper from "react-easy-crop";
+
+type PixelCrop = { x: number; y: number; width: number; height: number };
+
+const loadImage = (src: string) =>
+  new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+
+// Returns exactly the area inside the crop box (handles zoom + rotation)
+async function getCroppedBlob(src: string, pixelCrop: PixelCrop, rotation = 0): Promise<Blob> {
+  const image = await loadImage(src);
+  const rad = (rotation * Math.PI) / 180;
+  const bboxW = Math.abs(Math.cos(rad) * image.width) + Math.abs(Math.sin(rad) * image.height);
+  const bboxH = Math.abs(Math.sin(rad) * image.width) + Math.abs(Math.cos(rad) * image.height);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = bboxW;
+  canvas.height = bboxH;
+  const ctx = canvas.getContext("2d")!;
+  ctx.translate(bboxW / 2, bboxH / 2);
+  ctx.rotate(rad);
+  ctx.translate(-image.width / 2, -image.height / 2);
+  ctx.drawImage(image, 0, 0);
+
+  const scale = Math.min(1, 1200 / pixelCrop.width);
+  const out = document.createElement("canvas");
+  out.width = Math.round(pixelCrop.width * scale);
+  out.height = Math.round(pixelCrop.height * scale);
+  out.getContext("2d")!.drawImage(
+    canvas,
+    pixelCrop.x, pixelCrop.y, pixelCrop.width, pixelCrop.height,
+    0, 0, out.width, out.height
+  );
+
+  return new Promise<Blob>((resolve, reject) =>
+    out.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob failed"))), "image/jpeg", 0.9)
+  );
+}
 
 export default function OwnerProfilePage() {
   const router = useRouter();
@@ -49,6 +88,7 @@ export default function OwnerProfilePage() {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [cropRotation, setCropRotation] = useState(0);
+  const [croppedAreaPixels, setCroppedAreaPixels] = useState<PixelCrop | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Review Response state
@@ -116,6 +156,10 @@ export default function OwnerProfilePage() {
 
     // Create object URL for the cropper
     const objectUrl = URL.createObjectURL(file);
+    setCrop({ x: 0, y: 0 });
+    setZoom(1);
+    setCropRotation(0);
+    setCroppedAreaPixels(null);
     setCropImageSrc(objectUrl);
     setShowCropper(true);
 
@@ -137,47 +181,12 @@ export default function OwnerProfilePage() {
     try {
       setIsUploadingCover(true);
 
-      // Create canvas with cropped image
-      const image = new Image();
-      image.src = cropImageSrc;
-      await new Promise((resolve) => { image.onload = resolve; });
-
-      const canvas = document.createElement('canvas');
-      const ctx = canvas.getContext('2d')!;
-
-      // Banner aspect ratio: 16:9 (wide banner)
-      const aspectRatio = 16 / 9;
-      let canvasWidth, canvasHeight;
-
-      if (image.width / image.height > aspectRatio) {
-        // Image is wider than banner - fit height
-        canvasHeight = 400;
-        canvasWidth = canvasHeight * aspectRatio;
-      } else {
-        // Image is taller than banner - fit width
-        canvasWidth = 800;
-        canvasHeight = canvasWidth / aspectRatio;
+      // Crop exactly the area selected inside the crop box
+      if (!croppedAreaPixels) {
+        alert("Please adjust the crop area first.");
+        return;
       }
-
-      canvas.width = canvasWidth;
-      canvas.height = canvasHeight;
-
-      // Draw image with crop/zoom
-      ctx.save();
-      ctx.translate(canvasWidth / 2, canvasHeight / 2);
-      ctx.rotate(cropRotation);
-      ctx.scale(zoom, zoom);
-      ctx.drawImage(
-        image,
-        -image.width / 2 + crop.x,
-        -image.height / 2 + crop.y
-      );
-      ctx.restore();
-
-      // Convert to blob
-      const blob = await new Promise<Blob>((resolve) => {
-        canvas.toBlob((b) => resolve(b!), 'image/jpeg', 0.9);
-      });
+      const blob = await getCroppedBlob(cropImageSrc, croppedAreaPixels, cropRotation);
 
       // Clean up object URL
       URL.revokeObjectURL(objectUrl);
@@ -279,6 +288,7 @@ export default function OwnerProfilePage() {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     setShowCropper(false);
     setCropImageSrc(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
     (window as any).pendingCoverFile = null;
     (window as any).pendingCoverObjectUrl = null;
   };
@@ -386,20 +396,11 @@ export default function OwnerProfilePage() {
             <h1 className="text-[22px] font-black text-black tracking-tight">Shop Profile</h1>
             <p className="text-[13px] font-medium text-gray-500">Manage your store presence, reviews & contact info</p>
           </div>
-          <button
-            onClick={() => setIsSidebarOpen(true)}
-            className="w-10 h-10 rounded-full bg-white shadow-sm flex items-center justify-center border border-gray-200 text-gray-700"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
         </div>
 
         {/* HERO BANNER SECTION - Properly handles any image aspect ratio */}
         <div className="px-4">
-          <div className="relative w-full h-[180px] md:h-[220px] rounded-2xl overflow-hidden bg-gradient-to-r from-purple-900 to-indigo-900 shadow-md">
-            {shop?.cover_image_url ? (
+          <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-gradient-to-r from-purple-900 to-indigo-900 shadow-md">            {shop?.cover_image_url ? (
               <img
                 src={shop.cover_image_url}
                 alt={shop.name}
@@ -418,7 +419,6 @@ export default function OwnerProfilePage() {
 
             {/* Gradient Overlay for text readability */}
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent pointer-events-none" />
-
             {/* Change Cover Button - Direct file picker when no banner, dropdown when banner exists */}
             <input
               type="file"
@@ -429,23 +429,6 @@ export default function OwnerProfilePage() {
             />
             <div className="absolute top-3 right-3">
               <div className="relative">
-                {/* Debug button for S3 CORS */}
-                <button
-                  onClick={async () => {
-                    console.log("[Debug] Checking S3 CORS...");
-                    const cors = await debugS3Cors();
-                    console.log("[Debug] S3 CORS:", cors);
-                    if (cors?.error) {
-                      console.log("[Debug] Applying S3 CORS...");
-                      const apply = await applyS3Cors();
-                      console.log("[Debug] Apply result:", apply);
-                    }
-                    alert("Check console for S3 CORS status");
-                  }}
-                  className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold text-xs px-2 py-1 rounded mr-2"
-                >
-                  Debug S3 CORS
-                </button>
                 {shop?.cover_image_url ? (
                   // Has banner: show dropdown menu
                   <>
@@ -465,8 +448,8 @@ export default function OwnerProfilePage() {
                     </button>
                     {showBannerMenu && (
                       <div className="absolute right-0 top-full mt-1 bg-white rounded-lg shadow-lg border border-gray-200 min-w-[140px] z-50">
-                        <button
-                          onClick={() => fileInputRef.current?.click()}
+                         <button
+                          onClick={() => { setShowBannerMenu(false); fileInputRef.current?.click(); }}
                           className="w-full text-left px-3 py-2 text-xs text-gray-700 hover:bg-gray-100 rounded-t-lg flex items-center gap-2"
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -668,8 +651,7 @@ export default function OwnerProfilePage() {
                 <p className="text-xs text-gray-500 mt-0.5">See how customers view your store on web & search</p>
               </div>
               <a
-                href={`/shop/${shop?._id || ownerId}`}
-                target="_blank"
+                href={`/shop/${(shop as any)?.id || shop?._id || ownerId}`}                target="_blank"
                 rel="noreferrer"
                 className="bg-[#6200EE] hover:bg-purple-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-sm transition-all w-full sm:w-auto text-center"
               >
@@ -771,6 +753,7 @@ export default function OwnerProfilePage() {
                   onCropChange={setCrop}
                   onZoomChange={setZoom}
                   onRotationChange={setCropRotation}
+                  onCropComplete={(_area, areaPixels) => setCroppedAreaPixels(areaPixels)}
                   cropShape="rect"
                   showGrid
                   minZoom={1}
@@ -799,8 +782,7 @@ export default function OwnerProfilePage() {
                 Rotate ↻
               </button>
               <button
-                onClick={() => { setCrop({ x: 0, y: 0 }); setZoom(1); }}
-                className="bg-white border border-gray-300 px-4 py-2 rounded-lg font-medium"
+                onClick={() => { setCrop({ x: 0, y: 0 }); setZoom(1); setCropRotation(0); }}                className="bg-white border border-gray-300 px-4 py-2 rounded-lg font-medium"
               >
                 Reset
               </button>
