@@ -393,7 +393,8 @@ export interface ShopDetailsResponse {
 }
 
 export interface ShopDetails {
-  _id?: string;
+  id: string;  // Backend returns 'id' field (not '_id')
+  _id?: string;  // For backward compatibility
   name: string;
   latitude: number;
   longitude: number;
@@ -402,6 +403,9 @@ export interface ShopDetails {
   mobile_number?: string;
   description?: string;
   products: Product[];
+  rating?: number;
+  review_count?: number;
+  cover_image_url?: string;
 }
 
 export interface OwnerNotification {
@@ -527,6 +531,139 @@ export interface ShopLocationMapData {
   name: string;
   latitude: number;
   longitude: number;
+}
+
+// --- OWNER PROFILE TYPES ---
+export interface CoverUploadUrlResponse {
+  upload_url: string;
+  cover_url: string;
+  expires_in: number;
+}
+
+export interface ShopAnalyticsSummary {
+  total_views: number;
+  total_sales: number;
+  conversion_rate: number;
+  avg_rating: number;
+  total_reviews: number;
+  responded_reviews: number;
+}
+
+export interface ShopAnalytics {
+  period_days: number;
+  views_over_time: { date: string; views: number }[];
+  sales_over_time: { date: string; sales: number; revenue: number }[];
+  summary: ShopAnalyticsSummary;
+  top_products: TopProduct[];
+}
+
+export interface TopProduct {
+  product_name: string;
+  sale_count: number;
+  view_count: number;
+  price: number;
+}
+
+export interface ReviewCreate {
+  user_id: string;
+  user_name: string;
+  rating: number;  // 1-5
+  comment: string;
+  photos: string[];
+}
+
+export interface OwnerReview {
+  _id: string;
+  shop_id: string;
+  user_id: string;
+  user_name: string;
+  rating: number;
+  comment: string;
+  photos: string[];
+  created_at: string;
+  owner_response?: {
+    text: string;
+    created_at: string;
+  } | null;
+  owner_responded: boolean;
+}
+
+export interface OwnerReviewsResponse {
+  reviews: OwnerReview[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    has_more: boolean;
+  };
+  unresponded_count: number;
+}
+
+export interface VerificationTier {
+  tier: "Bronze" | "Silver" | "Gold" | "Platinum";
+  next_tier: string;
+  progress_percent: number;
+  metrics: {
+    pickups: number;
+    avg_rating: number;
+    total_reviews: number;
+    response_rate: number;
+  };
+  requirements: {
+    pickups: { current: number; required: number };
+    rating: { current: number; required: number };
+    response_rate: { current: number; required: number };
+  };
+  benefits: string[];
+}
+
+export interface RatingSummary {
+  average_rating: number;
+  total_reviews: number;
+  distribution: { [key: number]: number };
+}
+
+export interface ReviewsResponse {
+  rating_summary: RatingSummary;
+  reviews: OwnerReview[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    has_more: boolean;
+  };
+}
+
+// Alias for backward compatibility
+export type ShopReviewsResponse = ReviewsResponse;
+
+export interface PopularProduct {
+  _id: string;
+  product_name: string;
+  price: number;
+  unit: string;
+  imageUrl: string;
+  images: string[];
+  category: string;
+  isOnSale: boolean;
+  salePrice?: number;
+  saleDescription?: string;
+  saleEndDate?: string;
+  popularity_score: number;
+}
+
+export interface RecommendedProduct {
+  _id: string;
+  product_name: string;
+  price: number;
+  unit: string;
+  imageUrl: string;
+  images: string[];
+  category: string;
+  isOnSale: boolean;
+  salePrice?: number;
+  saleDescription?: string;
+  saleEndDate?: string;
 }
 
 // --- ADD PRODUCT TYPES ---

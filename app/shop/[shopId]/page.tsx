@@ -24,7 +24,9 @@ export async function generateMetadata({ params, searchParams }: {
   return {
     title: product ? `${product.name} | ${shop.name} | Tegami` : `${shop.name} | Local Store on Tegami`,
     description: product ? `Buy ${product.name} for ₹${product.price} at ${shop.name} on Tegami.` : (shop.description || `Explore local products, deals, and offers at ${shop.name} in your neighborhood on Tegami.`),
-    canonical: shopUrl,
+    alternates: {
+      canonical: shopUrl,
+    },
     openGraph: {
       title: product ? `${product.name} | ${shop.name}` : shop.name,
       description: product ? `In stock at ${shop.name}: ₹${product.price}` : (shop.description || `Discover products at ${shop.name} on Tegami`),
@@ -112,11 +114,11 @@ export default async function ShopDetailsPage({ params }: { params: Promise<{ sh
         }
       }))
     },
-    "aggregateRating": shop.pickups && shop.pickups > 0 ? {
-      "@type": "AggregateRating",
-      "ratingValue": "4.5",
-      "reviewCount": shop.pickups
-    } : undefined
+    "aggregateRating": shop.rating && shop.rating > 0 && shop.review_count && shop.review_count > 0 ? {
+  "@type": "AggregateRating",
+  "ratingValue": Number(shop.rating).toFixed(1),
+  "reviewCount": shop.review_count
+} : undefined
   };
 
   return (

@@ -1,7 +1,11 @@
-import { 
-  HomeProduct, ProductSectionResponse, ShopSearchResponse, ShopDetailsResponse, 
+import {
+  HomeProduct, ProductSectionResponse, ShopSearchResponse, ShopDetailsResponse,
   UserDetails, AuthResponse, LoginRequest, SignupRequest, OwnerNotification, Product, CartItem, CheckoutResponse,
-  MultiShopRouteRequest, MultiShopRouteResponse, GoogleAuthRequest,UploadAndPredictResponse, BulkAddRequest
+  MultiShopRouteRequest, MultiShopRouteResponse, GoogleAuthRequest,UploadAndPredictResponse, BulkAddRequest,
+  CoverUploadUrlResponse, ShopAnalytics, OwnerReviewsResponse, OwnerReview, VerificationTier,
+  PopularProduct, RecommendedProduct,
+  RatingSummary, ReviewsResponse,
+  ReviewCreate
 } from "./types";
 
 const BASE_URL = "https://api.avapp.in/";
@@ -33,6 +37,20 @@ export const getUserIdFromToken = () => {
     const payload = JSON.parse(atob(token.split(".")[1]));
     return payload.sub;
   } catch { return null; }
+};
+
+export const getUserNameFromToken = (): string | null => {
+  const token = getToken();
+  if (!token) return null;
+  try {
+    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(base64));
+    for (const k of ["name", "username", "user_name", "full_name", "given_name", "preferred_username"]) {
+      if (typeof payload[k] === "string" && payload[k].trim()) return payload[k].trim();
+    }
+    console.log("JWT claims available:", Object.keys(payload));
+  } catch {}
+  return null;
 };
 
 export const getUserRoleFromToken = () => {
@@ -496,10 +514,149 @@ export const addProduct = async (data: {
 };
 
 export const bulkAddProducts = async (request: BulkAddRequest) => {
-  const res = await apiFetch("bulk-add-products/", { 
-    method: "POST", 
-    body: JSON.stringify(request) 
+  const res = await apiFetch("bulk-add-products/", {
+    method: "POST",
+    body: JSON.stringify(request)
   });
   return res.ok;
+};
+
+// --- OWNER PROFILE ENDPOINTS ---
+
+export const getCoverUploadUrl = async (shopId: string): Promise<CoverUploadUrlResponse | null> => {
+  const res = await apiFetch(`owner/shops/${shopId}/cover`, { method: "POST" });
+  if (res.ok) return res.json();
+
+  // Log detailed error for debugging
+  const errorText = await res.text().catch(() => "unknown error");
+  console.error("[getCoverUploadUrl] Failed:", res.status, errorText);
+  return null;
+};
+
+export const updateShopCover = async (shopId: string, coverUrl: string) => {
+  const res = await apiFetch(`owner/shops/${shopId}/cover`, {
+    method: "PUT",
+    body: JSON.stringify({ cover_url: coverUrl })
+  });
+  return res.ok;
+};
+
+export const removeShopCover = async (shopId: string) => {
+  const res = await apiFetch(`owner/shops/${shopId}/cover`, {
+    method: "DELETE"
+  });
+  return res.ok;
+};
+
+export const uploadCoverDirect = async (shopId: string, file: File): Promise<{ success: boolean; cover_url: string } | null> => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}owner/shops/${shopId}/cover/upload`, {
+    method: "POST",
+    headers,
+    body: formData
+  });
+
+  if (res.ok) return res.json();
+  const errorText = await res.text().catch(() => "unknown error");
+  console.error("[uploadCoverDirect] Failed:", res.status, errorText);
+  return null;
+};
+
+// Debug: Check S3 CORS configuration
+export const debugS3Cors = async () => {
+  const res = await apiFetch(`debug/s3-cors`);
+  if (res.ok) return res.json();
+  return null;
+};
+
+// Debug: Apply S3 CORS configuration
+export const applyS3Cors = async () => {
+  const res = await apiFetch(`debug/s3-cors/apply`, { method: "POST" });
+  if (res.ok) return res.json();
+  return null;
+};
+
+export const getShopAnalytics = async (shopId: string, days: number = 30): Promise<ShopAnalytics | null> => {
+  const res = await apiFetch(`owner/shops/${shopId}/analytics?days=${days}`);
+  if (res.ok) return res.json();
+  return null;
+};
+
+export const getOwnerReviews = async (shopId: string, page: number = 1, limit: number = 20): Promise<OwnerReviewsResponse | null> => {
+  const res = await apiFetch(`owner/shops/${shopId}/reviews?page=${page}&limit=${limit}`);
+  console.log("[getOwnerReviews] Response status:", res.status, "ok:", res.ok, "shopId:", shopId);
+  if (res.ok) return res.json();
+  const errorText = await res.text().catch(() => "unknown error");
+  console.error("[getOwnerReviews] Failed:", res.status, errorText);
+  return null;
+};
+
+export const respondToReview = async (shopId: string, reviewId: string, responseText: string) => {
+  const res = await apiFetch(`public/shops/${shopId}/reviews/${reviewId}/respond`, {
+    method: "POST",
+    body: JSON.stringify({ response_text: responseText })
+  });
+  return res.ok;
+};
+
+export const getShopVerification = async (shopId: string): Promise<VerificationTier | null> => {
+  const res = await apiFetch(`owner/shops/${shopId}/verification`);
+  if (res.ok) return res.json();
+  return null;
+};
+
+export const getShopPopularProducts = async (shopId: string, limit: number = 10): Promise<PopularProduct[] | null> => {
+  const res = await apiFetch(`public/shops/${shopId}/popular?limit=${limit}`);
+  if (res.ok) {
+    const data = await res.json();
+    return data?.products || [];
+  }
+  return null;
+};
+
+export const getShopRecommendedProducts = async (shopId: string, userId?: string, limit: number = 10): Promise<RecommendedProduct[] | null> => {
+  const endpoint = userId
+    ? `public/shops/${shopId}/recommended?user_id=${userId}&limit=${limit}`
+    : `public/shops/${shopId}/recommended?limit=${limit}`;
+  const res = await apiFetch(endpoint);
+  if (res.ok) {
+    const data = await res.json();
+    return data?.products || [];
+  }
+  return null;
+};
+
+export const getShopReviews = async (shopId: string, page: number = 1, limit: number = 10): Promise<ReviewsResponse | null> => {
+  const res = await apiFetch(`public/shops/${shopId}/reviews?page=${page}&limit=${limit}`);
+  if (res.ok) return res.json();
+  return null;
+};
+
+export interface CreateReviewSuccess {
+  success: true;
+  review_id: string;
+}
+
+export interface CreateReviewError {
+  success: false;
+  detail: string;
+}
+
+export type CreateReviewResponse = CreateReviewSuccess | CreateReviewError | OwnerReview;
+
+export const createReview = async (shopId: string, review: ReviewCreate): Promise<CreateReviewResponse | null> => {
+  const res = await apiFetch(`public/shops/${shopId}/reviews`, {
+    method: "POST",
+    body: JSON.stringify(review)
+  });
+  const data = await res.json().catch(() => ({}));
+  console.log("[createReview] Response:", { status: res.status, ok: res.ok, data });
+  return data;
 };
 

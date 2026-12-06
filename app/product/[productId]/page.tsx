@@ -27,7 +27,9 @@ export async function generateMetadata({ params }: { params: Promise<{ productId
   return {
     title: `₹${product.price} – ${product.name} (In Stock at ${product.shop_name}) | Tegami`,
     description: `Buy ${product.name} for ₹${product.price} at ${product.shop_name} on Tegami. Check availability, offers, and nearby stores.`,
-    canonical: productUrl,
+    alternates: {
+      canonical: productUrl,
+    },
     openGraph: {
       title: `${product.name} | ${product.shop_name}`,
       description: `In stock at ${product.shop_name} for ₹${product.price}`,
