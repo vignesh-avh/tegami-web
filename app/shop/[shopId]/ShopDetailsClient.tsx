@@ -42,6 +42,21 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const reviewsPageRef = useRef(1);
   const hasMoreReviewsRef = useRef(true);
+
+  // Fade the shop name into the top bar once the banner has scrolled out of view
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const [showBarTitle, setShowBarTitle] = useState(false);
+
+  useEffect(() => {
+    const el = bannerRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setShowBarTitle(!entry.isIntersecting),
+        { rootMargin: "-48px 0px 0px 0px", threshold: 0 } // 48px = height of the sticky top bar
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   
 
   // If customer arrived directly (shared link, QR or Google), nothing sits behind
@@ -144,7 +159,7 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   useEffect(() => {
     if (!shopId) return;
 
-    syncIntervalRef.current = setInterval(async () => {
+    const syncShop = async () => {
       try {
         const { getShopDetails } = await import("../../../lib/api");
         const res = await getShopDetails(shopId);
@@ -155,7 +170,10 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
           return prevShop;
         });
       } catch (e) {}
-    }, 4000);
+    };
+
+    syncShop(); // refresh right away instead of waiting 4s for the first sync
+    syncIntervalRef.current = setInterval(syncShop, 4000);
 
     return () => {
       if (syncIntervalRef.current) clearInterval(syncIntervalRef.current);
@@ -211,10 +229,8 @@ const isBrowsing = searchQuery.trim() === "" && selectedCategory === "All";
 const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.some(p => p._id === r._id));
 
   return (
-    <div className="min-h-screen bg-[#F5F5F0] pb-20 font-sans">
-      {/* TOP BAR */}
-      <div className="sticky top-0 z-50 bg-white shadow-sm px-2 py-2 flex items-center justify-between">
-        <button
+    <div className="min-h-screen bg-[#F6F6F6] pb-20 font-sans">      {/* TOP BAR */}
+      <div className="sticky top-0 z-50 bg-white shadow-sm px-2 py-1 flex items-center justify-between">        <button
           onClick={() => {
             const referrer = document.referrer;
             const cameFromOurSite = referrer.includes(window.location.hostname) && window.history.length > 1;
@@ -230,8 +246,12 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
         </button>
 
         <div className="flex-1 flex justify-center items-center space-x-1.5 min-w-0">
-          <h1 className="text-[16px] font-bold text-black truncate max-w-[200px]">{shop.name}</h1>
-        </div>
+          <h1
+            aria-hidden={!showBarTitle}
+            className={`text-[16px] font-bold text-black truncate max-w-[200px] transition-opacity duration-200 ${showBarTitle ? "opacity-100" : "opacity-0"}`}
+          >
+            {shop.name}
+          </h1>        </div>
 
         <div className="relative">
           <button onClick={() => setShowMenu(!showMenu)} className="p-2 text-black">
@@ -248,8 +268,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       {/* MAIN CONTENT */}
       <div className="max-w-7xl mx-auto px-3 pt-3 pb-6 md:px-8 md:pt-4 space-y-2.5 md:space-y-4">
         {/* HERO BANNER */}
-        <div className="relative w-full h-[170px] md:h-[240px] rounded-[20px] overflow-hidden shadow-md">
-    {shop.cover_image_url ? (
+        <div ref={bannerRef} className="relative w-full h-[170px] md:h-[240px] rounded-[20px] overflow-hidden shadow-md">    {shop.cover_image_url ? (
       <img
         src={shop.cover_image_url}
         alt={`${shop.name} cover`}
@@ -386,8 +405,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
         await delay(500 + attempts * 500); // 500ms, 1000ms, 1500ms, 2000ms, 2500ms
         const data = await getShopReviews(shopId, 1, 10);
         console.log(`[ShopDetailsClient] Retry ${attempts + 1}: Reviews response:`, data);
-        if (data && data.reviews && data.reviews.length > 0) {
-          // Reviews are now visible, update state
+        if (data && data.reviews && data.reviews.some(r => r.user_id === userId)) {          // Reviews are now visible, update state
           setReviews(data.reviews);
           setRatingSummary(data.rating_summary);
           hasMoreReviewsRef.current = data.pagination.has_more;
@@ -410,7 +428,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       {searchQuery ? `No items match '${searchQuery}'` : "No items found."}
     </div>
   ) : (
-    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
+    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3 md:gap-3 lg:grid-cols-4 xl:grid-cols-5">
       {filteredProducts.map((product) => (
         <div key={product.id} id={`product-${product.id}`}>
           <ShopProductCard product={product} shop={shop} userId={userId} shopId={shopId} />
@@ -787,7 +805,14 @@ function WriteReviewModal({ isOpen, onClose, shopId, userId, onSubmit }: {
       setError("Failed to submit review. Please try again.");
     } catch (e) {
       console.error("createReview failed:", e);
-      setError(e instanceof Error && e.message ? e.message : "Failed to submit review. Please try again.");
+      const msg = e instanceof Error && e.message ? e.message : "";
+      if (msg.toLowerCase().includes("already")) {
+        // Review already exists on the server: refresh the list so it shows up
+        onSubmit();
+        onClose();
+      } else {
+        setError(msg || "Failed to submit review. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -928,7 +953,7 @@ function ProductCarousel({
         {canScrollLeft && (
           <button
             onClick={scrollLeft}
-            className="absolute left-0 top-1/2 -translate-y-1/2 -ml-3 md:-ml-4 w-8 h-8 md:w-10 md:h-10 bg-white/95 backdrop-blur rounded-full shadow-lg flex items-center justify-center z-10 hover:bg-white transition-colors"
+            className="absolute left-0 top-1/2 -translate-y-1/2 -ml-3 md:-ml-4 w-8 h-8 md:w-10 md:h-10 bg-white/95 backdrop-blur rounded-full shadow-lg hidden md:flex items-center justify-center z-10 hover:bg-white transition-colors"
             aria-label="Scroll left"
           >
             <svg className="w-5 h-5 md:w-6 md:h-6 text-[#6200EE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7"></path></svg>
@@ -937,7 +962,7 @@ function ProductCarousel({
         {canScrollRight && (
           <button
             onClick={scrollRight}
-            className="absolute right-0 top-1/2 -translate-y-1/2 -mr-3 md:-mr-4 w-8 h-8 md:w-10 md:h-10 bg-white/95 backdrop-blur rounded-full shadow-lg flex items-center justify-center z-10 hover:bg-white transition-colors"
+            className="absolute right-0 top-1/2 -translate-y-1/2 -mr-3 md:-mr-4 w-8 h-8 md:w-10 md:h-10 bg-white/95 backdrop-blur rounded-full shadow-lg hidden md:flex items-center justify-center z-10 hover:bg-white transition-colors"
             aria-label="Scroll right"
           >
             <svg className="w-5 h-5 md:w-6 md:h-6 text-[#6200EE]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path></svg>
@@ -972,13 +997,36 @@ function ProductCarouselCard({
   const hasMultipleImages = allImages.length > 1;
   const currentlyOnSale = product.isOnSale && product.saleEndDate && new Date(product.saleEndDate) > new Date();
 
+  // Live product from the shop list, so state matches the main grid
+  const fullProduct =
+    (shop.products || []).find(p => p.id === product._id || (p as any)._id === product._id) ??
+    (shop.products || []).find(p =>
+      (p.name || (p as any).product_name || "").trim().toLowerCase() === (product.product_name || "").trim().toLowerCase()
+    );
+  const pId = fullProduct?.id || product._id;
+
+  const daysSinceUpdate = fullProduct ? getDaysSinceUpdate(fullProduct.last_updated) : -1;
+  const isOutOfStock = fullProduct ? !fullProduct.inStock : false;
+  const isStale = !!fullProduct && !isOutOfStock && daysSinceUpdate >= 3;
+  const showNotifyButton = isOutOfStock || isStale;
+
+  const [lastAsked, setLastAsked] = useState<number>(0);
+  useEffect(() => {
+    const prefs = localStorage.getItem(`ask_cooldown_${pId}`);
+    if (prefs) setLastAsked(parseInt(prefs));
+  }, [pId]);
+
+  const millisSinceAsked = fullProduct?.last_asked_at ? new Date().getTime() - new Date(fullProduct.last_asked_at).getTime() : -1;
+  const askedByAnyone = millisSinceAsked >= 0 && millisSinceAsked < 5 * 60 * 60 * 1000;
+  const canAsk = (new Date().getTime() - lastAsked > 5 * 60 * 60 * 1000) && !askedByAnyone;
+
   const handleAddToCart = () => {
     if (!userId) {
       window.location.href = "/login";
       return;
     }
-    addItem(userId, product as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports);
-    alert(`${product.product_name} added!`);
+    addItem(userId, (fullProduct ?? product) as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports);
+    alert(`${fullProduct?.name || product.product_name} added!`);
   };
 
   const handleAskAvailability = async () => {
@@ -986,10 +1034,17 @@ function ProductCarouselCard({
       window.location.href = "/login";
       return;
     }
+    if (!canAsk) return;
     try {
-      const success = await askAvailability(product._id, userId);
-      if (success) alert("Request sent! Owner notified.");
-      else alert("Failed to send request.");
+      const success = await askAvailability(pId, userId);
+      if (success) {
+        const now = new Date().getTime();
+        setLastAsked(now);
+        localStorage.setItem(`ask_cooldown_${pId}`, now.toString());
+        alert("Request sent! Owner notified.");
+      } else {
+        alert("Failed to send request. The server rejected it.");
+      }
     } catch {
       alert("Failed to send request.");
     }
@@ -1006,8 +1061,7 @@ function ProductCarouselCard({
           <img
             src={allImages[currentImageIndex]}
             alt={product.product_name}
-            className="object-contain w-full h-full transition-opacity"
-          />
+            className={`object-contain w-full h-full transition-opacity ${isOutOfStock ? 'opacity-60' : 'opacity-100'}`}          />
 
           {/* Badges */}
           <div className="absolute top-2 right-2 bg-[#03DAC5] rounded-full px-2 py-0.5 text-[9px] font-bold text-black shadow-sm pointer-events-none">
@@ -1016,6 +1070,8 @@ function ProductCarouselCard({
 
           {currentlyOnSale ? (
             <div className="absolute top-0 left-0 bg-[#D32F2F] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-br-lg pointer-events-none">SALE</div>
+          ) : isOutOfStock ? (
+            <div className="absolute top-2 left-2 bg-[#B00020] text-white text-[9px] font-bold px-1.5 py-0.5 rounded pointer-events-none">SOLD OUT</div>
           ) : null}
 
           {/* Dots for multiple images */}
@@ -1050,13 +1106,33 @@ function ProductCarouselCard({
   <p className="text-[11px] font-medium text-[#6200EE] line-clamp-1 mt-0.5">{product.saleDescription}</p>
 )}
 
+          {!isOutOfStock && daysSinceUpdate >= 0 && (
+            <p className="text-[10px] text-[#4CAF50] mt-1">
+              Updated {daysSinceUpdate === 0 ? "today" : `${daysSinceUpdate} days ago`}
+            </p>
+          )}
+
           <div className="mt-auto pt-2">
-            <button
-              onClick={handleAddToCart}
-              className="w-full h-[32px] rounded-[4px] text-[12px] font-bold border border-[#6200EE] text-[#6200EE] bg-transparent hover:bg-purple-50 transition-colors"
-            >
-              ADD
-            </button>
+            {showNotifyButton ? (
+              <button
+                onClick={handleAskAvailability}
+                disabled={!canAsk}
+                className={`w-full h-[32px] rounded-[4px] text-[11px] font-bold border transition-colors ${
+                  canAsk
+                    ? 'border-[#6200EE] text-[#6200EE] bg-[#F5F5F5] hover:bg-purple-50'
+                    : 'border-gray-400 text-gray-400 bg-[#F0F0F0]'
+                }`}
+              >
+                {canAsk ? "Notify Me" : "Sent"}
+              </button>
+            ) : (
+              <button
+                onClick={handleAddToCart}
+                className="w-full h-[32px] rounded-[4px] text-[12px] font-bold border border-[#6200EE] text-[#6200EE] bg-transparent hover:bg-purple-50 transition-colors"
+              >
+                ADD
+              </button>
+            )}
           </div>
         </div>
       </div>

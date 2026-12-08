@@ -633,8 +633,7 @@ export const getShopRecommendedProducts = async (shopId: string, userId?: string
 };
 
 export const getShopReviews = async (shopId: string, page: number = 1, limit: number = 10): Promise<ReviewsResponse | null> => {
-  const res = await apiFetch(`public/shops/${shopId}/reviews?page=${page}&limit=${limit}`);
-  if (res.ok) return res.json();
+  const res = await apiFetch(`public/shops/${shopId}/reviews?page=${page}&limit=${limit}&_=${Date.now()}`);  if (res.ok) return res.json();
   return null;
 };
 
