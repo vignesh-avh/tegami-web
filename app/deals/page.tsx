@@ -7,10 +7,10 @@ async function getDealsData() {
     const res = await fetch(`https://api.avapp.in/products/deals?user_lat=17.3850&user_lng=78.4867&limit=50`, {
       next: { revalidate: 3600 }
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { products: [] };
     return res.json();
   } catch (e) {
-    return null;
+    return { products: [] };
   }
 }
 

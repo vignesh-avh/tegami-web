@@ -7,23 +7,23 @@ async function getTrendingData() {
     const res = await fetch(`https://api.avapp.in/products/trending?user_lat=17.3850&user_lng=78.4867&limit=50`, {
       next: { revalidate: 3600 }
     });
-    if (!res.ok) return null;
+    if (!res.ok) return { products: [] };
     return res.json();
   } catch (e) {
-    return null;
+    return { products: [] };
   }
 }
 
 export const metadata: Metadata = {
   title: "Trending Products Near You | Tegami",
-  description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from local shops on Tegami.",
+  description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from nearby shops on Tegami.",
   keywords: ["trending", "popular products", "viral products", "local trending", "Tegami"],
   alternates: {
     canonical: "https://tegami.avapp.in/trending",
   },
   openGraph: {
     title: "Trending Products Near You | Tegami",
-    description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from local shops on Tegami.",
+    description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from nearby shops on Tegami.",
     url: "https://tegami.avapp.in/trending",
     siteName: "Tegami",
     type: "website",
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Trending Products Near You | Tegami",
-    description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from local shops on Tegami.",
+    description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from nearby shops on Tegami.",
     images: ["https://api.avapp.in/og-image.png"],
   },
   robots: {
