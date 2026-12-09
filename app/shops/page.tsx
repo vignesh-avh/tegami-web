@@ -2,8 +2,8 @@ import ShopsScreen from "./ShopsScreen";
 
 export const metadata = {
   title: "Tegami Shops | Explore Local Stores & Products Near You",
-  description: "Discover nearby shops, browse local products, find best deals, and shop from verified stores in your neighborhood on Tegami. Free delivery available.",
-  keywords: ["local shops", "nearby stores", "grocery delivery", "shop online", "local products", "Tegami"],
+  description: "Discover nearby shops, browse local products, find best deals, and shop from verified stores in your neighborhood on Tegami. In-store pickup only.",
+  keywords: ["local shops", "nearby stores", "grocery stores", "shop local", "local products", "Tegami"],
   openGraph: {
     title: "Tegami Shops | Explore Local Stores & Products Near You",
     description: "Discover nearby shops, browse local products, find best deals on Tegami",
@@ -13,7 +13,7 @@ export const metadata = {
     locale: "en_IN",
     images: [
       {
-        url: "https://api.avapp.in/og-image.png", // You should create this
+        url: "https://api.avapp.in/og-image.png",
         width: 1200,
         height: 630,
         alt: "Tegami - Local Shops & Products",

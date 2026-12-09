@@ -65,6 +65,13 @@ const nextConfig: NextConfig = {
           { key: 'Content-Type', value: 'text/plain' },
         ],
       },
+      {
+        source: '/sitemap-products',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'Content-Type', value: 'application/xml' },
+        ],
+      },
     ];
   },
 };

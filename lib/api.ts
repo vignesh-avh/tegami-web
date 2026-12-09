@@ -8,6 +8,16 @@ import {
   ReviewCreate
 } from "./types";
 
+// Quality Check Types
+export interface QualityCheckResponse {
+  sharpness: number;
+  brightness: number;
+  contrast: number;
+  pass_: boolean;
+  reason: string;
+  recommendation: string;
+}
+
 const BASE_URL = "https://api.avapp.in/";
 
 export const getToken = () => {
@@ -521,6 +531,31 @@ export const bulkAddProducts = async (request: BulkAddRequest) => {
   return res.ok;
 };
 
+// --- QUALITY CHECK ENDPOINT ---
+export const checkImageQuality = async (imageBase64: string): Promise<QualityCheckResponse | null> => {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}check-image-quality/`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ image_base64: imageBase64 })
+  });
+
+  if (res.ok) return res.json();
+
+  // Handle quality gate failure (422)
+  if (res.status === 422) {
+    const errorData = await res.json().catch(() => ({}));
+    return errorData as QualityCheckResponse;
+  }
+
+  return null;
+};
+
 // --- OWNER PROFILE ENDPOINTS ---
 
 export const getCoverUploadUrl = async (shopId: string): Promise<CoverUploadUrlResponse | null> => {
@@ -656,6 +691,10 @@ export const createReview = async (shopId: string, review: ReviewCreate): Promis
   });
   const data = await res.json().catch(() => ({}));
   console.log("[createReview] Response:", { status: res.status, ok: res.ok, data });
+  if (!res.ok) {
+    const raw = (data as any)?.detail ?? (data as any)?.error ?? `Request failed (${res.status})`;
+    return { success: false, detail: typeof raw === "string" ? raw : JSON.stringify(raw) } as CreateReviewError;
+  }
   return data;
 };
 

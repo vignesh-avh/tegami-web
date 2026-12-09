@@ -8,6 +8,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: "https://tegami.avapp.in", lastModified: new Date(), changeFrequency: "daily", priority: 1 },
     { url: "https://tegami.avapp.in/welcome", lastModified: new Date(), changeFrequency: "weekly", priority: 0.8 },
     { url: "https://tegami.avapp.in/shops", lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
+    { url: "https://tegami.avapp.in/deals", lastModified: new Date(), changeFrequency: "daily", priority: 0.8 },
+    { url: "https://tegami.avapp.in/trending", lastModified: new Date(), changeFrequency: "daily", priority: 0.8 },
   ];
 
   if (!res.ok) {
@@ -25,7 +27,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // Product routes - only include products from visible shops
-  const productRoutes: MetadataRoute.Sitemap = (data.products || []).map((p: { id: string, shop_id?: string, updated_at: string }) => ({
+  // Limit to 5000 products per sitemap (Google's limit), use sitemap-products for more
+  const productRoutes: MetadataRoute.Sitemap = (data.products || []).slice(0, 5000).map((p: { id: string, shop_id?: string, updated_at: string }) => ({
     url: `https://tegami.avapp.in/product/${p.id}`,
     lastModified: p.updated_at ? new Date(p.updated_at) : new Date(),
     changeFrequency: "daily" as const,

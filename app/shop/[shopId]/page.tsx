@@ -23,13 +23,13 @@ export async function generateMetadata({ params, searchParams }: {
 
   return {
     title: product ? `${product.name} | ${shop.name} | Tegami` : `${shop.name} | Local Store on Tegami`,
-    description: product ? `Buy ${product.name} for ₹${product.price} at ${shop.name} on Tegami.` : (shop.description || `Explore local products, deals, and offers at ${shop.name} in your neighborhood on Tegami.`),
+    description: product ? `Buy ${product.name} for ₹${product.price} at ${shop.name} on Tegami. Visit store for in-store pickup.` : (shop.description || `Explore local products, deals, and offers at ${shop.name} in your neighborhood on Tegami. In-store pickup only.`),
     alternates: {
       canonical: shopUrl,
     },
     openGraph: {
       title: product ? `${product.name} | ${shop.name}` : shop.name,
-      description: product ? `In stock at ${shop.name}: ₹${product.price}` : (shop.description || `Discover products at ${shop.name} on Tegami`),
+      description: product ? `Available at ${shop.name}: ₹${product.price} - In-store pickup` : (shop.description || `Discover products at ${shop.name} on Tegami`),
       url: shopUrl,
       siteName: 'Tegami',
       images: product ? [{ url: product.imageUrl, width: 800, height: 800 }] : [
@@ -45,7 +45,7 @@ export async function generateMetadata({ params, searchParams }: {
     twitter: {
       card: 'summary_large_image',
       title: product ? `${product.name} | ${shop.name}` : shop.name,
-      description: product ? `₹${product.price} at ${shop.name}` : shop.description,
+      description: product ? `₹${product.price} at ${shop.name} - Visit store to purchase` : shop.description,
       images: product ? [product.imageUrl] : [`https://api.avapp.in/shop/generate-qr/${awaitedParams.shopId}`],
     },
   };
@@ -64,6 +64,122 @@ async function getShopData(shopId: string) {
   }
 }
 
+function buildLocalBusinessSchema(shop: any, shopUrl: string) {
+  const addressLocality = shop.address?.city || shop.address?.locality || "Boduppal";
+  const addressRegion = shop.address?.state || shop.address?.region || "Telangana";
+  const postalCode = shop.address?.postal_code || shop.address?.pincode || "";
+  const streetAddress = shop.address?.street || shop.address?.line1 || "";
+
+  return {
+    "@context": "https://schema.org",
+    "@type": ["LocalBusiness", "Store", "GroceryStore"],
+    "name": shop.name,
+    "description": shop.description || `Local store on Tegami - ${shop.name}. Fresh groceries, daily essentials, and more.`,
+    "telephone": shop.mobile_number || "",
+    "email": shop.email || "support@tegami.avapp.in",
+    "url": shopUrl,
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": streetAddress,
+      "addressLocality": addressLocality,
+      "addressRegion": addressRegion,
+      "postalCode": postalCode,
+      "addressCountry": "IN"
+    },
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": shop.latitude,
+      "longitude": shop.longitude
+    },
+    "openingHoursSpecification": [
+      {
+        "@type": "OpeningHoursSpecification",
+        "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+        "opens": "09:00",
+        "closes": "21:00"
+      }
+    ],
+    "priceRange": "₹₹",
+    "paymentAccepted": "Cash, UPI, Credit Card, Debit Card, Net Banking",
+    "currenciesAccepted": "INR",
+    "areaServed": {
+      "@type": "GeoCircle",
+      "geoMidpoint": {
+        "@type": "GeoCoordinates",
+        "latitude": shop.latitude,
+        "longitude": shop.longitude
+      },
+      "geoRadius": "5000"
+    },
+    "hasOfferCatalog": {
+      "@type": "OfferCatalog",
+      "name": "Products Available In-Store",
+      "itemListElement": (shop.products || []).slice(0, 50).map((p: any, index: number) => {
+        const price = p.isOnSale ? (p.salePrice || p.price) : p.price;
+        const availability = p.inStock
+          ? "https://schema.org/InStoreOnly"
+          : "https://schema.org/OutOfStock";
+        return {
+          "@type": "Product",
+          "position": index + 1,
+          "name": (p as any).product_name || p.name,
+          "image": p.imageUrl,
+          "sku": p.id || p._id,
+          "category": p.category || "Grocery",
+          "brand": {
+            "@type": "Brand",
+            "name": shop.name
+          },
+          "offers": {
+            "@type": "Offer",
+            "url": `https://tegami.avapp.in/product/${p.id || p._id}`,
+            "priceCurrency": "INR",
+            "price": price,
+            "availability": availability,
+            "itemCondition": "https://schema.org/NewCondition",
+            "seller": {
+              "@type": "LocalBusiness",
+              "name": shop.name
+            },
+            // NO shippingDetails - in-store pickup only
+            "hasMerchantReturnPolicy": {
+              "@type": "MerchantReturnPolicy",
+              "applicableCountry": "IN",
+              "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+              "merchantReturnDays": 7,
+              "returnMethod": "https://schema.org/ReturnInStore",
+              "returnFees": "https://schema.org/FreeReturn",
+              "refundType": "https://schema.org/StoreCredit"
+            }
+          }
+        };
+      })
+    },
+    "aggregateRating": shop.rating && shop.rating > 0 && shop.review_count && shop.review_count > 0 ? {
+      "@type": "AggregateRating",
+      "ratingValue": Number(shop.rating).toFixed(1),
+      "reviewCount": shop.review_count,
+      "bestRating": "5",
+      "worstRating": "1"
+    } : undefined,
+    "review": shop.reviews?.slice(0, 5).map((r: any) => ({
+      "@type": "Review",
+      "author": {
+        "@type": "Person",
+        "name": r.user_name || "Customer"
+      },
+      "datePublished": r.created_at,
+      "reviewBody": r.comment,
+      "reviewRating": {
+        "@type": "Rating",
+        "ratingValue": r.rating,
+        "bestRating": "5",
+        "worstRating": "1"
+      }
+    })) || undefined
+  };
+}
+
 export default async function ShopDetailsPage({ params }: { params: Promise<{ shopId: string }> }) {
   const awaitedParams = await params;
   const shopData = await getShopData(awaitedParams.shopId);
@@ -73,53 +189,8 @@ export default async function ShopDetailsPage({ params }: { params: Promise<{ sh
 
   const shopUrl = `https://tegami.avapp.in/shop/${awaitedParams.shopId}`;
 
-  // Structured data for LocalBusiness schema
-  const localBusinessSchema = {
-    "@context": "https://schema.org",
-    "@type": "LocalBusiness",
-    "name": shop.name,
-    "description": shop.description || `Local store on Tegami - ${shop.name}`,
-    "telephone": shop.mobile_number || "",
-    "url": shopUrl,
-    "address": {
-      "@type": "PostalAddress",
-      "addressLocality": "Boduppal",
-      "addressRegion": "Telangana",
-      "addressCountry": "IN"
-    },
-    "geo": {
-      "@type": "GeoCoordinates",
-      "latitude": shop.latitude,
-      "longitude": shop.longitude
-    },
-    "hasOfferCatalog": {
-      "@type": "OfferCatalog",
-      "name": "Products",
-      "itemListElement": (shop.products || []).slice(0, 50).map((p: any, index: number) => ({
-        "@type": "Product",
-        "position": index + 1,
-        "name": (p as any).product_name || p.name,
-        "image": p.imageUrl,
-        "sku": p.id || p._id,
-        "offers": {
-          "@type": "Offer",
-          "url": `https://tegami.avapp.in/product/${p.id || p._id}`,
-          "priceCurrency": "INR",
-          "price": p.isOnSale ? (p.salePrice || p.price) : p.price,
-          "availability": p.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-          "seller": {
-            "@type": "LocalBusiness",
-            "name": shop.name
-          }
-        }
-      }))
-    },
-    "aggregateRating": shop.rating && shop.rating > 0 && shop.review_count && shop.review_count > 0 ? {
-  "@type": "AggregateRating",
-  "ratingValue": Number(shop.rating).toFixed(1),
-  "reviewCount": shop.review_count
-} : undefined
-  };
+  // Build complete LocalBusiness schema
+  const localBusinessSchema = buildLocalBusinessSchema(shop, shopUrl);
 
   return (
     <>
