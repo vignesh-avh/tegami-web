@@ -77,12 +77,85 @@ export default function TrendingClient({ initialProducts }: TrendingClientProps)
 
       <div className="max-w-4xl mx-auto px-4 py-4">
         {products.length === 0 ? (
-          <div className="text-center py-16">
-            <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-            </svg>
-            <h2 className="text-xl font-semibold text-gray-900 mb-2">No trending products right now</h2>
-            <p className="text-gray-500">Check back soon to see what's popular in your area!</p>
+          <div className="space-y-8">
+            <div className="text-center py-16">
+              <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
+              <h2 className="text-xl font-semibold text-gray-900 mb-2">No trending products right now</h2>
+              <p className="text-gray-500">Check back soon to see what's popular in your area!</p>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">How Trending Works on Tegami</h3>
+              <div className="space-y-4 text-gray-600 text-sm">
+                <div className="flex items-start gap-3">
+                  <span className="bg-[#6200EE] text-white w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">1</span>
+                  <div>
+                    <p className="font-medium">Products ranked by views</p>
+                    <p>Items with the most customer views in the last 7 days appear here first.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <span className="bg-[#6200EE] text-white w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">2</span>
+                  <div>
+                    <p className="font-medium">Updated in real-time</p>
+                    <p>Trending refreshes as customers browse products near your location.</p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <span className="bg-[#6200EE] text-white w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">3</span>
+                  <div>
+                    <p className="font-medium">Visit store for in-store pickup</p>
+                    <p>No delivery - go to the shop to see and buy trending items.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Explore Other Sections</h3>
+              <div className="grid grid-cols-2 gap-3">
+                <Link href="/deals" className="p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-center">
+                  <p className="font-medium text-gray-900">Deals & Offers</p>
+                  <p className="text-sm text-gray-500 mt-1">Limited-time discounts</p>
+                </Link>
+                <Link href="/shops" className="p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-center">
+                  <p className="font-medium text-gray-900">All Shops</p>
+                  <p className="text-sm text-gray-500 mt-1">Browse shops by category</p>
+                </Link>
+                <Link href="/product/6b1991f3e4ecfc61aafed9a7" className="p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-center">
+                  <p className="font-medium text-gray-900">Popular Products</p>
+                  <p className="text-sm text-gray-500 mt-1">Best-selling items</p>
+                </Link>
+                <Link href="/" className="p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors text-center">
+                  <p className="font-medium text-gray-900">Home</p>
+                  <p className="text-sm text-gray-500 mt-1">Back to main page</p>
+                </Link>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Frequently Asked Questions</h3>
+              <dl className="space-y-4 text-sm text-gray-600">
+                <div>
+                  <dt className="font-medium text-gray-900">How is "trending" calculated?</dt>
+                  <dd className="mt-1">Products ranked by view count in the last 7 days from shops within 5km of your location.</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-gray-900">Does it show out-of-stock items?</dt>
+                  <dd className="mt-1">No, only in-stock products appear in trending.</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-gray-900">Can I filter by category?</dt>
+                  <dd className="mt-1">Yes! Use the category tabs at the top of the home screen to filter trending products.</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-gray-900">Are these sponsored?</dt>
+                  <dd className="mt-1">No, ranking is purely based on organic customer views and engagement.</dd>
+                </div>
+              </dl>
+            </div>
           </div>
         ) : (
           <>
@@ -111,8 +184,8 @@ export default function TrendingClient({ initialProducts }: TrendingClientProps)
                       #{index + 1}
                     </div>
                     <div className="absolute top-2 right-2">
-                      <span className={CATEGORY_COLORS[product.category] || "bg-gray-100 text-gray-800 text-xs font-medium px-2 py-1 rounded-full"}>
-                        {product.category}
+                      <span className={CATEGORY_COLORS[product.category as keyof typeof CATEGORY_COLORS] || "bg-gray-100 text-gray-800 text-xs font-medium px-2 py-1 rounded-full"}>
+                        {product.category || "General"}
                       </span>
                     </div>
                   </div>
@@ -162,7 +235,7 @@ export default function TrendingClient({ initialProducts }: TrendingClientProps)
         )}
       </div>
 
-      <BottomNav activeTab="home" />
+      <BottomNav />
     </div>
   );
 }
