@@ -184,6 +184,11 @@ export default function CustomerHomePage() {
         setCoords({ lat: saved.lat, lng: saved.lng });
         setCurrentAddress(saved.address || "Near you");
         fetchData(saved.lat, saved.lng);
+
+        // Save location to cookie for "See All" pages
+        try {
+          document.cookie = `av_user_location=${JSON.stringify({ lat: saved.lat, lng: saved.lng })}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`; // 7 days
+        } catch (e) {}
       }
 
       // 2. Use a fresh location: reload products only if customer moved 300m+
@@ -205,6 +210,11 @@ export default function CustomerHomePage() {
           }
         }
         saveLocation({ lat, lng, address: currentAddr });
+
+        // Save location to cookie for "See All" pages
+        try {
+          document.cookie = `av_user_location=${JSON.stringify({ lat, lng })}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`; // 7 days
+        } catch (e) {}
       };
 
       let denied = !navigator.geolocation;
@@ -233,6 +243,11 @@ export default function CustomerHomePage() {
         setCurrentAddress("Location unavailable");
         setLocationFailed(true);
         fetchData(FALLBACK_LOCATION.lat, FALLBACK_LOCATION.lng);
+
+        // Save fallback location to cookie for "See All" pages
+        try {
+          document.cookie = `av_user_location=${JSON.stringify(FALLBACK_LOCATION)}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`; // 7 days
+        } catch (e) {}
       }
     };
 

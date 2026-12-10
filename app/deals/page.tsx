@@ -1,10 +1,27 @@
 import { Metadata } from "next";
 import { Suspense } from "react";
-import DealsClient from "./DealsClient";
+import FullProductSectionClient from "../../components/FullProductSectionClient";
+import { cookies } from "next/headers";
 
-async function getDealsData() {
+// Default fallback location (Hyderabad)
+const FALLBACK_LAT = 17.3850;
+const FALLBACK_LNG = 78.4867;
+
+async function getUserLocation() {
   try {
-    const res = await fetch(`https://api.avapp.in/products/deals?user_lat=17.3850&user_lng=78.4867&limit=50`, {
+    const cookieStore = await cookies();
+    const locCookie = cookieStore.get("av_user_location");
+    if (locCookie?.value) {
+      const loc = JSON.parse(locCookie.value);
+      return { lat: loc.lat, lng: loc.lng };
+    }
+  } catch (e) {}
+  return { lat: FALLBACK_LAT, lng: FALLBACK_LNG };
+}
+
+async function getDealsData(lat: number, lng: number) {
+  try {
+    const res = await fetch(`https://api.avapp.in/products/deals?user_lat=${lat}&user_lng=${lng}&limit=50`, {
       next: { revalidate: 3600 }
     });
     if (!res.ok) return { products: [] };
@@ -15,9 +32,9 @@ async function getDealsData() {
 }
 
 // Fallback to best-price products when deals are empty
-async function getBestPriceFallback() {
+async function getBestPriceFallback(lat: number, lng: number) {
   try {
-    const res = await fetch(`https://api.avapp.in/products/best-price?user_lat=17.3850&user_lng=78.4867&limit=50`, {
+    const res = await fetch(`https://api.avapp.in/products/best-price?user_lat=${lat}&user_lng=${lng}&limit=50`, {
       next: { revalidate: 3600 }
     });
     if (!res.ok) return { products: [] };
@@ -63,13 +80,14 @@ export const metadata: Metadata = {
 };
 
 export default async function DealsPage() {
-  const dealsData = await getDealsData();
+  const { lat, lng } = await getUserLocation();
+  const dealsData = await getDealsData(lat, lng);
   let products = dealsData?.products || [];
   const usedFallback = products.length === 0;
 
   // If no active deals, fall back to best-price products
   if (usedFallback) {
-    const fallbackData = await getBestPriceFallback();
+    const fallbackData = await getBestPriceFallback(lat, lng);
     products = fallbackData?.products || [];
   }
 
@@ -134,7 +152,16 @@ export default async function DealsPage() {
             <div className="w-10 h-10 border-4 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div>
           </div>
         }>
-          <DealsClient initialProducts={products} usedFallback={usedFallback} />
+          <FullProductSectionClient
+            title="Best Deals & Offers"
+            initialProducts={products}
+            sectionType="DEALS"
+            apiEndpoint="https://api.avapp.in/products/deals"
+            usedFallback={usedFallback}
+            fallbackEndpoint="https://api.avapp.in/products/best-price"
+            userLat={lat}
+            userLng={lng}
+          />
         </Suspense>
       </main>
     </>

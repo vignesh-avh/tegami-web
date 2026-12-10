@@ -7,14 +7,22 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: "https://tegami.avapp.in/shops", lastModified: new Date(), changeFrequency: "daily", priority: 0.9 },
     { url: "https://tegami.avapp.in/deals", lastModified: new Date(), changeFrequency: "daily", priority: 0.8 },
     { url: "https://tegami.avapp.in/trending", lastModified: new Date(), changeFrequency: "daily", priority: 0.8 },
+    { url: "https://tegami.avapp.in/best-price", lastModified: new Date(), changeFrequency: "daily", priority: 0.8 },
+    { url: "https://tegami.avapp.in/extended", lastModified: new Date(), changeFrequency: "daily", priority: 0.8 },
   ];
 
   try {
-    // Fetch shop IDs and product IDs from the backend
+    // Fetch shop IDs and product IDs from the backend with timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+
     const res = await fetch("https://api.avapp.in/public/sitemap-urls", {
       next: { revalidate: 3600 },
-      headers: { 'Accept': 'application/json' }
+      headers: { 'Accept': 'application/json' },
+      signal: controller.signal
     });
+
+    clearTimeout(timeoutId);
 
     if (!res.ok) {
       console.warn(`Sitemap API returned ${res.status}, using static routes only`);

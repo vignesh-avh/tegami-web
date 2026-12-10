@@ -51,25 +51,71 @@ const nextConfig: NextConfig = {
           { key: 'X-Robots-Tag', value: 'index, follow' },
         ],
       },
+      // Sitemaps - critical for Google crawling
       {
         source: '/sitemap.xml',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
-          { key: 'Content-Type', value: 'application/xml' },
-        ],
-      },
-      {
-        source: '/robots.txt',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=86400' },
-          { key: 'Content-Type', value: 'text/plain' },
+          { key: 'Content-Type', value: 'application/xml; charset=utf-8' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
         ],
       },
       {
         source: '/sitemap-products',
         headers: [
           { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
-          { key: 'Content-Type', value: 'application/xml' },
+          { key: 'Content-Type', value: 'application/xml; charset=utf-8' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
+        ],
+      },
+      {
+        source: '/sitemap-index.xml',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'Content-Type', value: 'application/xml; charset=utf-8' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
+        ],
+      },
+      {
+        source: '/robots.txt',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=86400' },
+          { key: 'Content-Type', value: 'text/plain; charset=utf-8' },
+        ],
+      },
+      {
+        source: '/best-price',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
+        ],
+      },
+      {
+        source: '/extended',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
+        ],
+      },
+      {
+        source: '/deals',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
+        ],
+      },
+      {
+        source: '/trending',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
+        ],
+      },
+      {
+        source: '/welcome',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=3600, s-maxage=86400' },
+          { key: 'X-Robots-Tag', value: 'index, follow' },
         ],
       },
     ];

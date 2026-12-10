@@ -20,6 +20,8 @@ export interface HomeProduct {
   sold_count?: number;
   marketing_tagline?: string;
   discountPercentage?: number;
+  last_updated?: string;
+  last_asked_at?: string;
 }
 
 export interface ProductSectionResponse {
@@ -138,6 +140,8 @@ export interface HomeProduct {
   sold_count?: number;
   marketing_tagline?: string;
   discountPercentage?: number;
+  last_updated?: string;
+  last_asked_at?: string;
 }
 
 export interface ProductSectionResponse {

@@ -45,6 +45,7 @@ export default function robots(): MetadataRoute.Robots {
       },
     ],
     sitemap: [
+      "https://tegami.avapp.in/sitemap-index.xml",
       "https://tegami.avapp.in/sitemap.xml",
       "https://tegami.avapp.in/sitemap-products",
     ],
