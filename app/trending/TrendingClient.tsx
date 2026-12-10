@@ -18,9 +18,10 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 interface TrendingClientProps {
   initialProducts: HomeProduct[];
+  usedFallback?: boolean;
 }
 
-export default function TrendingClient({ initialProducts }: TrendingClientProps) {
+export default function TrendingClient({ initialProducts, usedFallback = false }: TrendingClientProps) {
   const [products, setProducts] = useState<HomeProduct[]>(initialProducts);
   const [loading, setLoading] = useState(false);
   const [skip, setSkip] = useState(initialProducts.length);
@@ -31,7 +32,10 @@ export default function TrendingClient({ initialProducts }: TrendingClientProps)
     if (loading || !hasMore) return;
     setLoading(true);
     try {
-      const res = await fetch(`https://api.avapp.in/products/trending?user_lat=17.3850&user_lng=78.4867&limit=${ITEMS_LIMIT}&skip=${skip}`);
+      const endpoint = usedFallback
+        ? `https://api.avapp.in/products/best-price?user_lat=17.3850&user_lng=78.4867&limit=${ITEMS_LIMIT}&skip=${skip}`
+        : `https://api.avapp.in/products/trending?user_lat=17.3850&user_lng=78.4867&limit=${ITEMS_LIMIT}&skip=${skip}`;
+      const res = await fetch(endpoint);
       if (res.ok) {
         const data = await res.json();
         const newProducts = data.products || [];
@@ -71,7 +75,9 @@ export default function TrendingClient({ initialProducts }: TrendingClientProps)
       <header className="bg-white sticky top-0 z-40 shadow-sm">
         <div className="max-w-4xl mx-auto px-4 py-4">
           <h1 className="text-2xl font-bold text-gray-900">Trending Now</h1>
-          <p className="text-sm text-gray-500 mt-1">Most popular products in your area right now</p>
+          <p className="text-sm text-gray-500 mt-1">
+            {usedFallback ? "Popular products from nearby shops" : "Most popular products in your area right now"}
+          </p>
         </div>
       </header>
 

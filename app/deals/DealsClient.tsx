@@ -18,9 +18,10 @@ const CATEGORY_COLORS: Record<string, string> = {
 
 interface DealsClientProps {
   initialProducts: HomeProduct[];
+  usedFallback?: boolean;
 }
 
-export default function DealsClient({ initialProducts }: DealsClientProps) {
+export default function DealsClient({ initialProducts, usedFallback = false }: DealsClientProps) {
   const [products, setProducts] = useState<HomeProduct[]>(initialProducts);
   const [loading, setLoading] = useState(false);
   const [skip, setSkip] = useState(initialProducts.length);
@@ -31,7 +32,10 @@ export default function DealsClient({ initialProducts }: DealsClientProps) {
     if (loading || !hasMore) return;
     setLoading(true);
     try {
-      const res = await fetch(`https://api.avapp.in/products/deals?user_lat=17.3850&user_lng=78.4867&limit=${ITEMS_LIMIT}&skip=${skip}`);
+      const endpoint = usedFallback
+        ? `https://api.avapp.in/products/best-price?user_lat=17.3850&user_lng=78.4867&limit=${ITEMS_LIMIT}&skip=${skip}`
+        : `https://api.avapp.in/products/deals?user_lat=17.3850&user_lng=78.4867&limit=${ITEMS_LIMIT}&skip=${skip}`;
+      const res = await fetch(endpoint);
       if (res.ok) {
         const data = await res.json();
         const newProducts = data.products || [];
@@ -70,8 +74,12 @@ export default function DealsClient({ initialProducts }: DealsClientProps) {
     <div className="min-h-screen bg-[#F5F5F5] pb-24">
       <header className="bg-white sticky top-0 z-40 shadow-sm">
         <div className="max-w-4xl mx-auto px-4 py-4">
-          <h1 className="text-2xl font-bold text-gray-900">Best Deals & Offers</h1>
-          <p className="text-sm text-gray-500 mt-1">Limited-time offers from nearby shops</p>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {usedFallback ? "Best Value Products" : "Best Deals & Offers"}
+          </h1>
+          <p className="text-sm text-gray-500 mt-1">
+            {usedFallback ? "Great value products from nearby shops" : "Limited-time offers from nearby shops"}
+          </p>
         </div>
       </header>
 
@@ -218,13 +226,15 @@ export default function DealsClient({ initialProducts }: DealsClientProps) {
                       onClick={fetchMore}
                       className="bg-white border border-gray-300 text-gray-700 px-6 py-2 rounded-lg font-medium hover:bg-gray-50"
                     >
-                      Load More Deals
+                      {usedFallback ? "Load More Products" : "Load More Deals"}
                     </button>
                   )}
                 </div>
               )}
               {!hasMore && products.length > 0 && (
-                <p className="text-center text-gray-500 text-sm">You've seen all available deals!</p>
+                <p className="text-center text-gray-500 text-sm">
+                  {usedFallback ? "You've seen all value products!" : "You've seen all available deals!"}
+                </p>
               )}
             </div>
           </>

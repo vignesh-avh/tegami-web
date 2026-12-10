@@ -14,6 +14,19 @@ async function getTrendingData() {
   }
 }
 
+// Fallback to best-price products when trending is empty
+async function getBestPriceFallback() {
+  try {
+    const res = await fetch(`https://api.avapp.in/products/best-price?user_lat=17.3850&user_lng=78.4867&limit=50`, {
+      next: { revalidate: 3600 }
+    });
+    if (!res.ok) return { products: [] };
+    return res.json();
+  } catch (e) {
+    return { products: [] };
+  }
+}
+
 export const metadata: Metadata = {
   title: "Trending Products Near You | Tegami",
   description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from nearby shops on Tegami.",
@@ -50,15 +63,24 @@ export const metadata: Metadata = {
 };
 
 export default async function TrendingPage() {
-  const data = await getTrendingData();
-  const products = data?.products || [];
+  const trendingData = await getTrendingData();
+  let products = trendingData?.products || [];
+  const usedFallback = products.length === 0;
+
+  // If trending is empty, fall back to best-price products
+  if (usedFallback) {
+    const fallbackData = await getBestPriceFallback();
+    products = fallbackData?.products || [];
+  }
 
   // Structured data for ItemList of trending products - IN-STORE PICKUP ONLY
   const trendingSchema = {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    "name": "Trending Products in Your Area",
-    "description": "Most viewed and popular products from local shops on Tegami right now. Visit stores to purchase.",
+    "name": usedFallback ? "Popular Products Near You" : "Trending Products in Your Area",
+    "description": usedFallback
+      ? "Discover popular products from nearby shops on Tegami. Visit stores to purchase."
+      : "Most viewed and popular products from local shops on Tegami right now. Visit stores to purchase.",
     "numberOfItems": products.length,
     "itemListElement": products.slice(0, 50).map((product: any, index: number) => ({
       "@type": "ListItem",
@@ -111,7 +133,7 @@ export default async function TrendingPage() {
             <div className="w-10 h-10 border-4 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div>
           </div>
         }>
-          <TrendingClient initialProducts={products} />
+          <TrendingClient initialProducts={products} usedFallback={usedFallback} />
         </Suspense>
       </main>
     </>
