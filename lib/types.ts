@@ -410,6 +410,7 @@ export interface ShopDetails {
   rating?: number;
   review_count?: number;
   cover_image_url?: string;
+  cover_image_original_url?: string; // Original full-size image for zoom modal on public page
 }
 
 export interface OwnerNotification {

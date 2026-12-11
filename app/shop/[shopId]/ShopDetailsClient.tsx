@@ -39,6 +39,46 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   const [writeReviewComment, setWriteReviewComment] = useState("");
   const [writeReviewSubmitting, setWriteReviewSubmitting] = useState(false);
 
+  // Banner zoom modal state
+  const [showBannerZoom, setShowBannerZoom] = useState(false);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [zoomPos, setZoomPos] = useState({ x: 0, y: 0 });
+  const panStart = useRef<{ x: number, y: number } | null>(null);
+  const panStartPos = useRef<{ x: number, y: number }>({ x: 0, y: 0 });
+  const zoomStateRef = useRef({ scale: 1, pos: { x: 0, y: 0 } });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const clampScale = (s: number) => Math.max(1, Math.min(4, s));
+
+  useEffect(() => {
+    zoomStateRef.current = { scale: zoomScale, pos: zoomPos };
+  }, [zoomScale, zoomPos]);
+
+  // Native wheel handler for zoom modal
+  useEffect(() => {
+    if (!showBannerZoom) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left - rect.width / 2;
+      const cy = e.clientY - rect.top - rect.height / 2;
+      const { scale, pos } = zoomStateRef.current;
+      const delta = e.deltaY > 0 ? -0.25 : 0.25;
+      const newScale = Math.max(1, Math.min(4, scale + delta));
+      if (newScale === scale) return;
+      if (newScale === 1) {
+        setZoomScale(1); setZoomPos({ x: 0, y: 0 });
+      } else {
+        const r = newScale / scale;
+        setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
+        setZoomScale(newScale);
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [showBannerZoom]);
+
   const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const reviewsPageRef = useRef(1);
   const hasMoreReviewsRef = useRef(true);
@@ -268,7 +308,11 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       {/* MAIN CONTENT */}
       <div className="max-w-7xl mx-auto px-3 pt-3 pb-6 md:px-8 md:pt-4 space-y-2.5 md:space-y-4">
         {/* HERO BANNER */}
-        <div ref={bannerRef} className="relative w-full h-[170px] md:h-[240px] rounded-[20px] overflow-hidden shadow-md">    {shop.cover_image_url ? (
+        <div
+          ref={bannerRef}
+          className="relative w-full h-[170px] md:h-[240px] rounded-[20px] overflow-hidden shadow-md cursor-pointer"
+          onClick={() => shop.cover_image_original_url && setShowBannerZoom(true)}
+        >    {shop.cover_image_url ? (
       <img
         src={shop.cover_image_url}
         alt={`${shop.name} cover`}
@@ -314,6 +358,83 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       </div>
     </div>
   </div>
+
+  {/* BANNER ZOOM MODAL */}
+  {showBannerZoom && shop.cover_image_original_url && (
+    <div
+      className="fixed inset-0 z-[200] bg-black/95 flex flex-col items-center justify-center touch-none select-none"
+      onTouchStart={(e) => {
+        if (e.touches.length === 1) {
+          const x = e.touches[0].clientX;
+          const y = e.touches[0].clientY;
+          if (zoomScale > 1) {
+            panStart.current = { x, y };
+            panStartPos.current = { ...zoomPos };
+          }
+        }
+      }}
+      onTouchMove={(e) => {
+        if (e.touches.length === 1 && panStart.current && zoomScale > 1) {
+          const dx = e.touches[0].clientX - panStart.current.x;
+          const dy = e.touches[0].clientY - panStart.current.y;
+          setZoomPos({ x: panStartPos.current.x + dx, y: panStartPos.current.y + dy });
+        }
+      }}
+      onTouchEnd={() => {
+        panStart.current = null;
+      }}
+    >
+      {/* Header / Close */}
+      <div className="absolute top-0 left-0 right-0 p-4 flex justify-between items-center z-50 bg-gradient-to-b from-black/80 to-transparent">
+        <span className="text-white text-sm font-bold">
+          {shop.name} - Cover Banner
+        </span>
+        <button
+          onClick={() => { setShowBannerZoom(false); setZoomScale(1); setZoomPos({ x: 0, y: 0 }); }}
+          className="w-10 h-10 bg-black/50 text-white rounded-full flex items-center justify-center"
+        >
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      {/* Image Container (pan / wheel / drag) */}
+      <div
+        ref={containerRef}
+        className={`relative w-full h-full max-w-4xl flex items-center justify-center overflow-hidden ${zoomScale > 1 ? 'cursor-grab' : ''}`}
+        onMouseDown={(e) => {
+          if (zoomScale > 1) {
+            panStart.current = { x: e.clientX, y: e.clientY };
+            panStartPos.current = { ...zoomPos };
+          }
+        }}
+        onMouseMove={(e) => {
+          if (panStart.current && zoomScale > 1) {
+            const dx = e.clientX - panStart.current.x;
+            const dy = e.clientY - panStart.current.y;
+            setZoomPos({ x: panStartPos.current.x + dx, y: panStartPos.current.y + dy });
+          }
+        }}
+        onMouseUp={() => { panStart.current = null; }}
+        onMouseLeave={() => { panStart.current = null; }}
+      >
+        <img
+          src={shop.cover_image_original_url}
+          alt={`${shop.name} cover full`}
+          className="max-w-full max-h-full object-contain transition-transform duration-100 ease-out"
+          style={{ transform: `translate(${zoomPos.x}px, ${zoomPos.y}px) scale(${zoomScale})` }}
+          draggable={false}
+          onClick={(e) => e.stopPropagation()}
+        />
+      </div>
+
+      {/* Zoom hint */}
+      {zoomScale === 1 && (
+        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/50 text-white text-xs px-3 py-1.5 rounded-full">
+          Scroll to zoom, drag to pan
+        </div>
+      )}
+    </div>
+  )}
 
   {/* ABOUT CARD */}
   {shop.description && (

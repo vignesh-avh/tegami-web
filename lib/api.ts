@@ -568,10 +568,13 @@ export const getCoverUploadUrl = async (shopId: string): Promise<CoverUploadUrlR
   return null;
 };
 
-export const updateShopCover = async (shopId: string, coverUrl: string) => {
+export const updateShopCover = async (shopId: string, coverUrl: string, originalUrl?: string) => {
+  const body: { cover_url: string; cover_image_original_url?: string } = { cover_url: coverUrl };
+  if (originalUrl) body.cover_image_original_url = originalUrl;
+
   const res = await apiFetch(`owner/shops/${shopId}/cover`, {
     method: "PUT",
-    body: JSON.stringify({ cover_url: coverUrl })
+    body: JSON.stringify(body)
   });
   return res.ok;
 };

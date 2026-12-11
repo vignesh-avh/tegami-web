@@ -90,6 +90,8 @@ export default function OwnerProfilePage() {
   const [cropRotation, setCropRotation] = useState(0);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<PixelCrop | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Store original full image for zoom modal on public page
+  const [originalCoverUrl, setOriginalCoverUrl] = useState<string | null>(null);
 
   // Review Response state
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
@@ -115,6 +117,10 @@ export default function OwnerProfilePage() {
 
         if (shopRes?.shop) {
           setShop(shopRes.shop);
+          // Also set the original cover URL for the zoom feature
+          if (shopRes.shop.cover_image_original_url) {
+            setOriginalCoverUrl(shopRes.shop.cover_image_original_url);
+          }
           // The API returns 'id' field, not '_id'
           const actualShopId = (shopRes.shop as any).id || shopRes.shop._id || ownerId || "";
           console.log("[OwnerProfile] Shop loaded:", shopRes.shop.name, "Shop ID (id):", (shopRes.shop as any).id, "_id:", shopRes.shop._id, "using:", actualShopId, "ownerId:", ownerId);
@@ -171,9 +177,9 @@ export default function OwnerProfilePage() {
   const handleCropComplete = async () => {
     if (!cropImageSrc || !shop) return;
 
-    const file = (window as any).pendingCoverFile;
+    const originalFile = (window as any).pendingCoverFile;
     const objectUrl = (window as any).pendingCoverObjectUrl;
-    if (!file) {
+    if (!originalFile) {
       setShowCropper(false);
       return;
     }
@@ -186,31 +192,45 @@ export default function OwnerProfilePage() {
         alert("Please adjust the crop area first.");
         return;
       }
-      const blob = await getCroppedBlob(cropImageSrc, croppedAreaPixels, cropRotation);
+      const croppedBlob = await getCroppedBlob(cropImageSrc, croppedAreaPixels, cropRotation);
 
       // Clean up object URL
       URL.revokeObjectURL(objectUrl);
       setShowCropper(false);
       setCropImageSrc(null);
 
-      // Upload cropped image
+      // Upload both original and cropped
       // Use shop.id (API returns 'id' field) not _id
       const actualShopId = shop.id || shop._id || ownerId || "";
 
       // Method 1: Try direct upload (same as product upload - avoids CORS issues)
-      // Convert blob to file for FormData
-      const file = new File([blob], `cover_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      // Convert cropped blob to file for FormData
+      const croppedFile = new File([croppedBlob], `cover_${Date.now()}.jpg`, { type: 'image/jpeg' });
 
       console.log("[CoverUpload] Using direct upload method (like product upload)");
-      const directUploadResult = await uploadCoverDirect(actualShopId, file);
+
+      // Upload cropped banner
+      const directUploadResult = await uploadCoverDirect(actualShopId, croppedFile);
+
+      // Upload original full image for zoom modal on public page
+      const originalUploadResult = await uploadCoverDirect(actualShopId, originalFile);
 
       if (directUploadResult?.success && directUploadResult.cover_url) {
         console.log("[CoverUpload] Direct upload successful:", directUploadResult.cover_url);
 
-        // Update shop document with new cover URL
-        const saveRes = await updateShopCover(actualShopId, directUploadResult.cover_url);
+        const originalUrl = originalUploadResult?.success && originalUploadResult.cover_url
+          ? originalUploadResult.cover_url
+          : directUploadResult.cover_url;
+
+        // Update shop document with both cover URLs
+        const saveRes = await updateShopCover(actualShopId, directUploadResult.cover_url, originalUrl);
         if (saveRes) {
-          setShop(prev => prev ? { ...prev, cover_image_url: directUploadResult.cover_url } : prev);
+          setShop(prev => prev ? {
+            ...prev,
+            cover_image_url: directUploadResult.cover_url,
+            cover_image_original_url: originalUrl
+          } : prev);
+          setOriginalCoverUrl(originalUrl);
           alert("Cover photo updated!");
         }
         return;
@@ -227,14 +247,14 @@ export default function OwnerProfilePage() {
 
       // Upload directly to S3 via presigned PUT
       console.log("[CoverUpload] Uploading to S3 via presigned URL:", uploadData.upload_url);
-      console.log("[CoverUpload] Blob size:", blob.size, "type:", blob.type);
+      console.log("[CoverUpload] Blob size:", croppedBlob.size, "type:", croppedBlob.type);
 
       let s3Res;
       try {
         s3Res = await fetch(uploadData.upload_url, {
           method: "PUT",
           headers: { "Content-Type": "image/jpeg" },
-          body: blob
+          body: croppedBlob
         });
       } catch (fetchErr) {
         console.error("[CoverUpload] FETCH EXCEPTION:", fetchErr);
@@ -266,10 +286,19 @@ export default function OwnerProfilePage() {
 
       console.log("[CoverUpload] S3 Upload successful");
 
+      // Also upload original file via same presigned approach if possible
+      // For now use the same URL as fallback
+      const originalUrl = uploadData.cover_url;
+
       // Update shop document with new cover URL
-      const saveRes = await updateShopCover(actualShopId, uploadData.cover_url);
+      const saveRes = await updateShopCover(actualShopId, uploadData.cover_url, originalUrl);
       if (saveRes) {
-        setShop(prev => prev ? { ...prev, cover_image_url: uploadData.cover_url } : prev);
+        setShop(prev => prev ? {
+          ...prev,
+          cover_image_url: uploadData.cover_url,
+          cover_image_original_url: originalUrl
+        } : prev);
+        setOriginalCoverUrl(originalUrl);
         alert("Cover photo updated!");
       }
     } catch (err) {
@@ -302,9 +331,10 @@ export default function OwnerProfilePage() {
     try {
       setIsUploadingCover(true);
       const actualShopId = shop.id || shop._id || ownerId || "";
-      const saveRes = await updateShopCover(actualShopId, "");
+      const saveRes = await updateShopCover(actualShopId, "", "");
       if (saveRes) {
-        setShop(prev => prev ? { ...prev, cover_image_url: "" } : prev);
+        setShop(prev => prev ? { ...prev, cover_image_url: "", cover_image_original_url: "" } : prev);
+        setOriginalCoverUrl(null);
         alert("Cover banner removed!");
       } else {
         alert("Failed to remove banner.");

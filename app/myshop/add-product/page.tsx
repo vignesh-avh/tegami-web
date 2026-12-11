@@ -1,428 +1,739 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getUserIdFromToken, uploadAndPredict, bulkAddProducts, checkImageQuality } from "../../../lib/api";
+import { getUserIdFromToken, uploadAndPredict, bulkAddProducts } from "../../../lib/api";
 import { ScannedProduct, GalleryScannedProduct, BulkProductItem } from "../../../lib/types";
 
-// Quality Gate Thresholds (must match backend)
-const SHARPNESS_THRESHOLD = 1000;
-const MIN_BRIGHTNESS = 30;
-const MAX_BRIGHTNESS = 220;
-const MIN_CONTRAST = 15;
-const REQUIRED_GOOD_FRAMES = 6;
+// ───────────────────────── Settings (same ideas as the Android screen) ─────────────────────────
+// ONE place that defines the photo box. The drawing, the checks and the saved photo all use it.
+const BOX_W = 0.94;   // width as a share of the camera area
+const BOX_H = 0.78;   // height as a share of the camera area
+const BOX_CY = 0.55;  // vertical centre (a little low, so the status pill never covers the box)
+
+const SHARPNESS_THRESHOLD = 12;  // only clearly blurry pictures fail (raise to 20 if blurry ones turn green)
+const DARK_LEVEL = 22;           // average brightness below this = too dark
+const MOTION_LIMIT = 14;         // frame-to-frame change above this = camera is moving
+const REQUIRED_GOOD_FRAMES = 4;  // ~1 second of everything being right (Auto mode only)
 const AUTO_CAPTURE_DELAY_MS = 800;
+const ANALYSIS_MS = 250;         // look at the picture 4 times per second, not every frame
+const MAX_GALLERY = 15;
+const MAX_EXTRAS = 3;
 
-export default function AddProductScreen() {
-  const router = useRouter();
-  const userId = getUserIdFromToken();
+const CATEGORIES = ["Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others"];
+const UNITS: [string, string][] = [["per_kg", "per kg"], ["per_100g", "per 100 g"], ["per_piece", "per piece"]];
 
-  // Helper: Format the backend ID into a full URL
-  const getImageUrl = (idOrUrl?: string) => {
-    if (!idOrUrl) return '';
-    if (idOrUrl.startsWith('http')) return idOrUrl;
-    return `https://api.avapp.in/temp/${idOrUrl}`;
+type View = "CAMERA" | "PROCESSING" | "GRID" | "GALLERY_GRID";
+type Status = "ok" | "steady" | "dark" | "blurry";
+type Shot = { id: string; file: File; url: string };
+type Bundle = { id: string; primary: Shot; extras: Shot[] };
+type Draft = {
+  id: string; name: string; price: string; unit: string; category: string;
+  alternatives: string[]; priceFromAi: boolean; ownPhoto: string; catalogPhoto: string; photoId: string;
+};
+
+// ───────────────────────── Small helpers ─────────────────────────
+const imgUrl = (idOrUrl?: string | null) =>
+  !idOrUrl ? "" : idOrUrl.startsWith("http") ? idOrUrl : `https://api.avapp.in/temp/${idOrUrl}`;
+const priceNum = (p: string) => parseFloat(p) || 0;
+const shownPrice = (p: string) => { const n = priceNum(p); return Number.isInteger(n) ? String(n) : p; };
+const unitLabel = (u: string) => u.replace("per_", "").replace("_", " ");
+const newShot = (file: File): Shot => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file) });
+
+// Maps the green box (drawn on screen) to the matching area of the real video picture.
+// The video fills the camera area with object-cover, so the picture is scaled and cut at the edges.
+function boxSource(v: HTMLVideoElement, st: HTMLElement) {
+  const r = st.getBoundingClientRect();
+  const cw = r.width, ch = r.height;
+  if (!cw || !ch || !v.videoWidth || !v.videoHeight) return null;
+  const s = Math.max(cw / v.videoWidth, ch / v.videoHeight);
+  const offX = (v.videoWidth * s - cw) / 2;
+  const offY = (v.videoHeight * s - ch) / 2;
+  const bw = cw * BOX_W, bh = ch * BOX_H;
+  const bx = (cw - bw) / 2, by = ch * BOX_CY - bh / 2;
+  const sx = Math.max(0, (bx + offX) / s), sy = Math.max(0, (by + offY) / s);
+  const sw = Math.min(v.videoWidth - sx, bw / s), sh = Math.min(v.videoHeight - sy, bh / s);
+  return { sx, sy, sw, sh };
+}
+
+function useObjectUrl(f?: File) {
+  const [u, setU] = useState("");
+  useEffect(() => {
+    if (!f) { setU(""); return; }
+    const x = URL.createObjectURL(f);
+    setU(x);
+    return () => URL.revokeObjectURL(x);
+  }, [f]);
+  return u;
+}
+
+function Icon({ d, className = "h-5 w-5" }: { d: string; className?: string }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
+    </svg>
+  );
+}
+const I = {
+  back: "M15 19l-7-7 7-7",
+  close: "M6 18L18 6M6 6l12 12",
+  gallery: "M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z",
+  bolt: "M13 10V3L4 14h7v7l9-11h-7z",
+  layers: "M12 3L2 8l10 5 10-5-10-5zM2 13l10 5 10-5M2 17.5l10 5 10-5",
+  camera: "M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9zM15 13a3 3 0 11-6 0 3 3 0 016 0z",
+  check: "M5 13l4 4L19 7",
+  mic: "M19 11a7 7 0 01-14 0m7 7v4m-4 0h8M12 2a3 3 0 00-3 3v6a3 3 0 006 0V5a3 3 0 00-3-3z",
+  crop: "M6 2v14a2 2 0 002 2h14M2 6h14a2 2 0 012 2v14",
+  plus: "M12 4v16m8-8H4",
+};
+
+// ───────────────────────── Edit sheet (bottom sheet on phones, dialog on desktop) ─────────────────────────
+function EditSheet({ draft, onClose, onSave }: { draft: Draft; onClose: () => void; onSave: (d: Draft) => void }) {
+  const [d, setD] = useState(draft);
+  const [tried, setTried] = useState(false);
+  const [listening, setListening] = useState(false);
+  const priceRef = useRef<HTMLInputElement>(null);
+  const hasPhotoChoice = !!d.ownPhoto && !!d.catalogPhoto && d.ownPhoto !== d.catalogPhoto;
+
+  useEffect(() => {
+    // Only the price is missing: put the cursor there straight away
+    if (!d.price && d.name) { const t = setTimeout(() => priceRef.current?.focus(), 250); return () => clearTimeout(t); }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startVoice = () => {
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) { alert("Voice typing is not supported in this browser."); return; }
+    const rec = new SR();
+    rec.lang = "en-IN";
+    rec.maxAlternatives = 1;
+    rec.onresult = (ev: any) => {
+      const spoken: string = (ev.results[0][0].transcript || "").trim();
+      if (spoken) {
+        const neat = spoken.split(" ").map(w => (w.length > 2 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ");
+        setD(p => ({ ...p, name: neat.slice(0, 70) }));
+      }
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    setListening(true);
+    try { rec.start(); } catch { setListening(false); }
   };
 
-  // --- STATES ---
-  const [view, setView] = useState<'CAMERA' | 'PROCESSING' | 'GRID' | 'GALLERY_GRID'>('CAMERA');
+  const nameError = tried && !d.name.trim();
+  const priceError = tried && priceNum(d.price) <= 0;
+  const input = "w-full rounded-xl border bg-white px-3 py-3 text-base outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-200";
 
-  // Capture Flow States
-  type CaptureState =
-    | { type: 'IDLE' }
-    | { type: 'CAPTURING_PRODUCT'; primaryFile: File | null; extraFiles: File[]; currentStep: number }
-    | { type: 'PRODUCT_CAPTURED'; primaryFile: File; extraFiles: File[] }
-    | { type: 'REVIEW_QUEUE'; products: { primary: File; extras: File[] }[] };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        className="flex max-h-[92dvh] w-full flex-col rounded-t-3xl bg-white text-gray-900 shadow-xl sm:max-w-md sm:rounded-2xl"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="overflow-y-auto px-5 pb-2 pt-5">
+          <h2 className="mb-4 text-lg font-bold">Edit product</h2>
+          <div className="space-y-4">
+            {hasPhotoChoice && (
+              <div className="flex gap-4">
+                {[["My photo", d.ownPhoto], ["Catalog photo", d.catalogPhoto]].map(([cap, id]) => (
+                  <button key={cap} type="button" onClick={() => setD({ ...d, photoId: id })} className="flex flex-col items-center gap-1">
+                    <span className={`relative block h-24 w-24 overflow-hidden rounded-xl bg-gray-50 ${d.photoId === id ? "border-[3px] border-purple-600" : "border border-gray-300"}`}>
+                      <img src={imgUrl(id)} alt={cap} className="h-full w-full object-contain p-1" />
+                      {d.photoId === id && (
+                        <span className="absolute right-1 top-1 rounded-full bg-purple-600 p-0.5 text-white"><Icon d={I.check} className="h-3 w-3" /></span>
+                      )}
+                    </span>
+                    <span className={`text-xs ${d.photoId === id ? "font-bold" : ""}`}>{cap}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
-  const [captureState, setCaptureState] = useState<CaptureState>({ type: 'IDLE' });
-  const [isCapturing, setIsCapturing] = useState(false);
-  const [showShutterAnimation, setShowShutterAnimation] = useState(false);
-  const [showGalleryWarning, setShowGalleryWarning] = useState(false);
-  const [showQualityTip, setShowQualityTip] = useState(false);
-  const [qualityTipMessage, setQualityTipMessage] = useState('');
-  const [overrideTapCount, setOverrideTapCount] = useState(0);
-  const tapAnywayUntil = useRef(0);
-  const lastAutoCaptureTime = useRef(0);
+            <div>
+              <label className="mb-1 block text-xs font-bold text-gray-500">Product name</label>
+              <div className="flex gap-2">
+                {!hasPhotoChoice && d.photoId && (
+                  <img src={imgUrl(d.photoId)} alt="" className="h-14 w-14 shrink-0 rounded-xl bg-gray-50 object-contain" />
+                )}
+                <input
+                  value={d.name}
+                  onChange={e => setD({ ...d, name: e.target.value.slice(0, 70) })}
+                  className={`${input} ${nameError ? "border-red-500" : "border-gray-200"}`}
+                  placeholder="Name"
+                />
+                <button
+                  type="button"
+                  onClick={startVoice}
+                  aria-label="Speak the name"
+                  className={`shrink-0 rounded-xl px-3 text-white ${listening ? "bg-red-500" : "bg-purple-600"}`}
+                >
+                  <Icon d={I.mic} />
+                </button>
+              </div>
+              {nameError && <p className="mt-1 text-xs text-red-500">Name is required</p>}
+            </div>
 
-  // Quality Gate States
-  const [sharpness, setSharpness] = useState(0);
-  const [brightness, setBrightness] = useState(0);
-  const [contrast, setContrast] = useState(0);
-  const [hasText, setHasText] = useState(false);
-  const [qualityPass, setQualityPass] = useState(false);
-  const [qualityReason, setQualityReason] = useState('');
-  const [consecutiveGoodFrames, setConsecutiveGoodFrames] = useState(0);
+            {d.alternatives.length > 0 && (
+              <div>
+                <p className="mb-1 text-xs text-gray-500">Maybe it is: tap one to use it</p>
+                <div className="flex flex-wrap gap-2">
+                  {d.alternatives.map(a => (
+                    <button key={a} type="button" onClick={() => setD({ ...d, name: a })} className="rounded-full border border-gray-300 px-3 py-1 text-sm">
+                      {a}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
-  // Camera Refs & State
+            <div>
+              <label className="mb-1 block text-xs font-bold text-gray-500">Price (₹)</label>
+              <input
+                ref={priceRef}
+                inputMode="decimal"
+                value={d.price === "0" ? "" : d.price}
+                onChange={e => {
+                  const c = e.target.value.replace(/[^0-9.]/g, "");
+                  if ((c.match(/\./g) || []).length <= 1 && c.length <= 9 && (c.split(".")[1] || "").length <= 2) setD({ ...d, price: c, priceFromAi: false });
+                }}
+                className={`${input} ${priceError ? "border-red-500" : "border-gray-200"}`}
+                placeholder="0"
+              />
+              {priceError && <p className="mt-1 text-xs text-red-500">Add the price</p>}
+              {!priceError && d.priceFromAi && priceNum(d.price) > 0 && <p className="mt-1 text-xs text-gray-500">AI estimate. Please check it.</p>}
+            </div>
+
+            <div>
+              <p className="mb-1 text-xs font-bold text-gray-500">Sold per</p>
+              <div className="flex flex-wrap gap-2">
+                {UNITS.map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setD({ ...d, unit: v })}
+                    className={`rounded-full border px-4 py-2 text-sm ${d.unit === v ? "border-purple-600 bg-purple-600 font-bold text-white" : "border-gray-300"}`}
+                  >
+                    {d.unit === v ? "✓ " : ""}{label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-gray-500">Category</label>
+              <select value={d.category} onChange={e => setD({ ...d, category: e.target.value })} className={`${input} border-gray-200`}>
+                {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-3 border-t border-gray-100 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+          <button onClick={onClose} className="h-12 flex-1 rounded-xl border border-gray-300 font-bold text-gray-600">Cancel</button>
+          <button
+            onClick={() => { setTried(true); if (d.name.trim()) onSave({ ...d, name: d.name.trim(), price: d.price || "0" }); }}
+            className="h-12 flex-1 rounded-xl bg-purple-600 font-bold text-white"
+          >
+            Save
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ───────────────────────── Crop dialog (gallery photos) ─────────────────────────
+function CropDialog({ src, onClose, onDone }: { src: string; onClose: () => void; onDone: (f: File) => void }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [scale, setScale] = useState(1);
+  const [off, setOff] = useState({ x: 0, y: 0 });
+  const [busy, setBusy] = useState(false);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src; }, [src]);
+
+  // Keep the picture inside the box, using its real (fitted) size
+  const clamp = (o: { x: number; y: number }, s: number) => {
+    const b = boxRef.current?.clientWidth || 1;
+    if (!img) return o;
+    const fit = Math.min(b / img.naturalWidth, b / img.naturalHeight);
+    const mx = Math.max(0, (img.naturalWidth * fit * s - b) / 2);
+    const my = Math.max(0, (img.naturalHeight * fit * s - b) / 2);
+    return { x: Math.min(mx, Math.max(-mx, o.x)), y: Math.min(my, Math.max(-my, o.y)) };
+  };
+  const zoomTo = (s: number) => { const z = Math.min(5, Math.max(1, s)); setScale(z); setOff(o => clamp(o, z)); };
+
+  const confirm = () => {
+    if (!img || !boxRef.current) return;
+    setBusy(true);
+    const b = boxRef.current.clientWidth;
+    const fit = Math.min(b / img.naturalWidth, b / img.naturalHeight);
+    const total = fit * scale;
+    const startX = (b - img.naturalWidth * total) / 2 + off.x;
+    const startY = (b - img.naturalHeight * total) / 2 + off.y;
+    const out = Math.round(Math.min(1600, Math.max(600, b / total)));
+    const ratio = out / b;
+    const c = document.createElement("canvas");
+    c.width = out; c.height = out;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#fff";            // empty areas are white, same as the preview
+    ctx.fillRect(0, 0, out, out);
+    ctx.setTransform(total * ratio, 0, 0, total * ratio, startX * ratio, startY * ratio);
+    ctx.drawImage(img, 0, 0);
+    c.toBlob(blob => {
+      setBusy(false);
+      if (blob) onDone(new File([blob], `crop_${Date.now()}.jpg`, { type: "image/jpeg" }));
+      else onClose();
+    }, "image/jpeg", 0.92);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="w-full rounded-t-3xl bg-white p-5 text-gray-900 sm:max-w-md sm:rounded-2xl" onClick={e => e.stopPropagation()}>
+        <h2 className="text-lg font-bold">Crop photo</h2>
+        <p className="mb-3 text-sm text-gray-500">Drag to move and use the slider to zoom, so the product sits inside the box.</p>
+        <div
+          ref={boxRef}
+          className="relative mx-auto aspect-square w-full max-w-[min(100%,60dvh)] touch-none overflow-hidden rounded-xl border border-gray-300 bg-white"
+          onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); }}
+          onPointerMove={e => {
+            if (!drag.current) return;
+            const dx = e.clientX - drag.current.x, dy = e.clientY - drag.current.y;
+            drag.current = { x: e.clientX, y: e.clientY };
+            setOff(o => clamp({ x: o.x + dx, y: o.y + dy }, scale));
+          }}
+          onPointerUp={() => { drag.current = null; }}
+          onPointerCancel={() => { drag.current = null; }}
+          onWheel={e => zoomTo(scale - e.deltaY * 0.002)}
+        >
+          {img && (
+            <img
+              src={src}
+              alt="Crop preview"
+              draggable={false}
+              className="pointer-events-none h-full w-full select-none object-contain"
+              style={{ transform: `translate(${off.x}px, ${off.y}px) scale(${scale})` }}
+            />
+          )}
+        </div>
+        <input type="range" min={1} max={5} step={0.05} value={scale} onChange={e => zoomTo(parseFloat(e.target.value))} className="mt-4 w-full accent-purple-600" aria-label="Zoom" />
+        <div className="mt-4 flex gap-3">
+          <button onClick={onClose} className="h-12 flex-1 rounded-xl border border-gray-300 font-bold text-gray-600">Cancel</button>
+          <button onClick={confirm} disabled={busy || !img} className="h-12 flex-1 rounded-xl bg-purple-600 font-bold text-white disabled:opacity-50">
+            {busy ? "Cropping…" : "Use this crop"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FileThumb({ file, onRemove, size = "h-10 w-10" }: { file: File; onRemove: () => void; size?: string }) {
+  const url = useObjectUrl(file);
+  return (
+    <div className={`relative ${size} shrink-0`}>
+      {url && <img src={url} alt="" className="h-full w-full rounded-lg object-cover" />}
+      <button type="button" onClick={onRemove} aria-label="Remove photo" className="absolute -right-1 -top-1 rounded-full bg-black/70 p-[3px] text-white">
+        <Icon d={I.close} className="h-3 w-3" />
+      </button>
+    </div>
+  );
+}
+
+function PhotoTile({ src, label, selected, loading, onClick }: { src?: string; label: string; selected: boolean; loading: boolean; onClick: () => void }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={loading}
+        className={`relative aspect-square w-full overflow-hidden rounded-xl bg-gray-50 ${selected ? "border-[3px] border-purple-600" : "border border-gray-300"}`}
+      >
+        {src && !loading && <img src={src} alt={label} className="h-full w-full object-contain p-1" />}
+        {loading && <span className="absolute inset-0 m-auto h-7 w-7 animate-spin rounded-full border-2 border-purple-600 border-t-transparent" />}
+        {!src && !loading && <span className="absolute inset-0 flex items-center justify-center text-xs text-gray-400">Not available</span>}
+        {selected && !loading && <span className="absolute right-1 top-1 rounded-full bg-purple-600 p-0.5 text-white"><Icon d={I.check} className="h-3 w-3" /></span>}
+      </button>
+      <span className={`mt-1 text-xs ${selected ? "font-bold text-purple-700" : "text-gray-600"}`}>{label}</span>
+    </div>
+  );
+}
+
+// ───────────────────────── One row of the gallery verification screen ─────────────────────────
+function GalleryRow({
+  p, showError, onSide, onEdit, onRemove, onCropped, onAddExtras, onRemoveExtra,
+}: {
+  p: GalleryScannedProduct; showError: boolean; onSide: (s: "Original" | "BackgroundRemoved") => void;
+  onEdit: () => void; onRemove: () => void; onCropped: (f: File) => void;
+  onAddExtras: (f: File[]) => void; onRemoveExtra: (i: number) => void;
+}) {
+  const [crop, setCrop] = useState(false);
+  const cropRequired = p.needsCrop && !p.isProcessing && p.selectedSide === "Original";
+  const slotsLeft = MAX_EXTRAS - p.extraFiles.length;
+  const price = priceNum(p.predictedPrice);
+
+  return (
+    <div className={`rounded-2xl border bg-white p-3 shadow-sm ${showError ? "border-2 border-red-500 bg-red-50/40" : "border-gray-200"}`}>
+      <div className="mb-2 flex items-center">
+        <button onClick={() => setCrop(true)} className={`flex h-9 items-center gap-1 rounded-lg px-2 text-sm ${cropRequired ? "font-bold text-red-600" : "text-purple-700"}`}>
+          <Icon d={I.crop} className="h-4 w-4" /> {cropRequired ? "Crop needed" : "Crop photo"}
+        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button onClick={onEdit} className="h-9 rounded-lg border border-gray-300 px-4 text-sm font-medium">Edit</button>
+          <button onClick={onRemove} aria-label="Remove product" className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-100">
+            <Icon d={I.close} className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex gap-3">
+        <PhotoTile src={p.localUrl} label="My photo" selected={p.selectedSide === "Original"} loading={false} onClick={() => onSide("Original")} />
+        <PhotoTile
+          src={p.bgRemovedUrl ? imgUrl(p.bgRemovedUrl) : undefined}
+          label="Clean background"
+          selected={p.selectedSide === "BackgroundRemoved"}
+          loading={p.isProcessing}
+          onClick={() => p.bgRemovedUrl && onSide("BackgroundRemoved")}
+        />
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        <span className="flex-1 text-xs text-gray-600">More photos (optional) · {p.extraFiles.length}/{MAX_EXTRAS}</span>
+        <div className="flex items-center gap-2">
+          {p.extraFiles.map((f, i) => <FileThumb key={i} file={f} onRemove={() => onRemoveExtra(i)} />)}
+          {slotsLeft > 0 && (
+            <label className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg bg-gray-200 text-gray-700" aria-label="Add extra photo">
+              <input
+                type="file" accept="image/*" multiple className="hidden"
+                onChange={e => { const fs = Array.from(e.target.files || []).slice(0, slotsLeft); e.target.value = ""; if (fs.length) onAddExtras(fs); }}
+              />
+              <Icon d={I.plus} />
+            </label>
+          )}
+        </div>
+      </div>
+
+      <p className={`mt-3 line-clamp-2 text-base font-semibold ${!p.predictedName.trim() && !p.isProcessing ? "text-red-500" : "text-gray-900"}`}>
+        {p.isProcessing ? "Reading product…" : p.predictedName.trim() ? p.predictedName : "Tap Edit to add name"}
+      </p>
+      <p className="text-sm text-gray-500">
+        {p.predictedCategory}
+        {" · "}
+        {price > 0
+          ? <span className="font-bold text-gray-900">₹{shownPrice(p.predictedPrice)} / {unitLabel(p.predictedUnit)}</span>
+          : !p.isProcessing && <span className="font-bold text-red-500">Price missing</span>}
+      </p>
+      {showError && (
+        <p className="mt-1 text-xs font-bold text-red-500">
+          {cropRequired && p.predictedName.trim() && price > 0 ? "Crop the photo, or choose the clean background" : "Missing information. Tap Edit."}
+        </p>
+      )}
+
+      {crop && (
+        <CropDialog src={p.localUrl} onClose={() => setCrop(false)} onDone={f => { onCropped(f); setCrop(false); }} />
+      )}
+    </div>
+  );
+}
+
+// ───────────────────────── The screen ─────────────────────────
+export default function AddProductScreen() {
+  const router = useRouter();
+  const [userId, setUserId] = useState<ReturnType<typeof getUserIdFromToken> | null>(null);
+  useEffect(() => { setUserId(getUserIdFromToken()); }, []);
+
+  const [view, setView] = useState<View>("CAMERA");
+  const [toast, setToast] = useState("");
+  const showToast = (m: string) => setToast(m);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3500); return () => clearTimeout(t); }, [toast]);
+
+  // Camera
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [stream, setStream] = useState<MediaStream | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [cameraRetry, setCameraRetry] = useState(0);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const torchOnRef = useRef(false);
+  const torchUserRef = useRef(false);     // the owner touched the light button
+  const torchBlockedRef = useRef(false);  // the light caused glare, do not switch it on again
 
-  // Edit Modal State
-  const [editingProduct, setEditingProduct] = useState<ScannedProduct | null>(null);
+  // Capture state (the same ideas as the Android screen)
+  const [autoMode, setAutoMode] = useState(false); // normal (manual) is the default
+  const [isMulti, setIsMulti] = useState(false);
+  const [batched, setBatched] = useState<Bundle[]>([]);
+  const [currentPrimary, setCurrentPrimary] = useState<Shot | null>(null);
+  const [currentExtras, setCurrentExtras] = useState<Shot[]>([]);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const capturingRef = useRef(false);
+  const [flashTick, setFlashTick] = useState(0);
+  const [showReview, setShowReview] = useState(false);
+  const [showGalleryWarning, setShowGalleryWarning] = useState(false);
+  const [showExit, setShowExit] = useState(false);
 
-  // Gallery Products
-  const [galleryProducts, setGalleryProducts] = useState<GalleryScannedProduct[]>([]);
+  // Live picture checks: they run in BOTH modes. Auto only decides if photos are taken by themselves.
+  const [status, setStatus] = useState<Status>("ok");
+  const statusRef = useRef<Status>("ok");
+  const analysisCanvas = useRef<HTMLCanvasElement | null>(null);
+  const prevGray = useRef<Float32Array | null>(null);
+  const sharpRef = useRef(0);
+  const motionRef = useRef(0);
+  const goodRef = useRef(0);
+  const rearmRef = useRef(true);
+  const lastAutoRef = useRef(0);
 
-  // Camera batch states (for grid view compatibility)
+  // Results
   const [scannedProducts, setScannedProducts] = useState<ScannedProduct[]>([]);
-  const [batchedFiles, setBatchedFiles] = useState<{ primary: File; extras: File[] }[]>([]);
-  const [currentPrimary, setCurrentPrimary] = useState<File | null>(null);
-  const [currentExtras, setCurrentExtras] = useState<File[]>([]);
-
-  // Saving State
+  const [galleryProducts, setGalleryProducts] = useState<GalleryScannedProduct[]>([]);
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  const [editing, setEditing] = useState<{ kind: "scanned" | "gallery"; draft: Draft } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDone, setIsDone] = useState(false);
   const [savedCount, setSavedCount] = useState(0);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
 
-  // NEW: Force reset state when screen mounts to prevent stale state from Next.js cache
+  const multiFull = isMulti && !!currentPrimary && currentExtras.length >= MAX_EXTRAS;
+  const unsentCount = batched.length + (currentPrimary ? 1 : 0);
+  const hasWork = !isDone && (unsentCount > 0 || scannedProducts.length > 0 || galleryProducts.length > 0);
+  const isCam = view === "CAMERA";
+  const galleryBusy = galleryProducts.some(p => p.isProcessing);
+
+  // Warn before closing the tab while photos or products would be lost
   useEffect(() => {
-    setView('CAMERA');
-    setCaptureState({ type: 'IDLE' });
-    setGalleryProducts([]);
-    setSavedCount(0);
-    setShowValidationErrors(false);
-    setIsSaving(false);
-    setOverrideTapCount(0);
-    setConsecutiveGoodFrames(0);
-    lastAutoCaptureTime.current = 0;
-  }, []);
+    if (!hasWork) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", h);
+    return () => window.removeEventListener("beforeunload", h);
+  }, [hasWork]);
 
-  // 1. Initialize Camera
+  // ── Camera start / stop (stream kept in a ref, so it really stops) ──
   useEffect(() => {
-    if (view === 'CAMERA') {
-      startCamera();
-    } else {
-      stopCamera();
-    }
-    return () => stopCamera();
-  }, [view]);
-
-  const startCamera = async () => {
-    try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" }
-      });
-      setStream(mediaStream);
-      if (videoRef.current) {
-        videoRef.current.srcObject = mediaStream;
+    if (view !== "CAMERA") return;
+    let cancelled = false;
+    setCameraError("");
+    (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error("insecure"), { name: "InsecureContext" });
+        let s: MediaStream;
+        try {
+          s = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+            audio: false,
+          });
+        } catch (e: any) {
+          if (e?.name === "NotAllowedError" || e?.name === "SecurityError") throw e;
+          s = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); // e.g. laptop webcam
+        }
+        if (cancelled) { s.getTracks().forEach(t => t.stop()); return; }
+        streamRef.current = s;
+        const v = videoRef.current;
+        if (v) { v.srcObject = s; await v.play().catch(() => {}); }
+        const caps = (s.getVideoTracks()[0] as any)?.getCapabilities?.();
+        setTorchSupported(!!caps?.torch);
+        setCameraReady(true);
+      } catch (e: any) {
+        if (cancelled) return;
+        setCameraError(
+          e?.name === "NotAllowedError" ? "Camera permission is off. Allow the camera for this site, then try again."
+          : e?.name === "InsecureContext" ? "The camera needs a secure (https) connection."
+          : e?.name === "NotFoundError" ? "No camera was found on this device."
+          : "The camera could not be opened. Close other apps that use it and try again."
+        );
       }
-    } catch (err) {
-      console.error("Camera access denied or unavailable", err);
-      alert("Camera access is required to take photos.");
-    }
-  };
-
-  const stopCamera = () => {
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-      setStream(null);
-    }
-    if (analysisFrameId.current) {
-      cancelAnimationFrame(analysisFrameId.current);
-    }
-  };
-
-  // Quality Analysis - runs every ~250ms when camera is active
-  const analysisFrameId = useRef<number | null>(null);
-
-  const analyzeFrame = useCallback(() => {
-    if (view !== 'CAMERA' || !videoRef.current || !canvasRef.current) {
-      analysisFrameId.current = requestAnimationFrame(analyzeFrame);
-      return;
-    }
-
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      analysisFrameId.current = requestAnimationFrame(analyzeFrame);
-      return;
-    }
-
-    // Wait for video to have valid dimensions
-    if (video.videoWidth === 0 || video.videoHeight === 0) {
-      analysisFrameId.current = requestAnimationFrame(analyzeFrame);
-      return;
-    }
-
-    // Downsample for performance
-    const scale = 0.25;
-    canvas.width = video.videoWidth * scale;
-    canvas.height = video.videoHeight * scale;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-
-    // Calculate grayscale values
-    const grayValues: number[] = [];
-    for (let i = 0; i < data.length; i += 4) {
-      const gray = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      grayValues.push(gray);
-    }
-
-    // Brightness (mean)
-    const meanBrightness = grayValues.reduce((a, b) => a + b, 0) / grayValues.length;
-    setBrightness(meanBrightness);
-
-    // Contrast (std dev)
-    const variance = grayValues.reduce((sum, val) => sum + Math.pow(val - meanBrightness, 2), 0) / grayValues.length;
-    const stdDev = Math.sqrt(variance);
-    setContrast(stdDev);
-
-    // Sharpness (Laplacian variance on center region)
-    const w = canvas.width;
-    const h = canvas.height;
-    const centerX = Math.floor(w / 2);
-    const centerY = Math.floor(h / 2);
-    const regionSize = Math.min(w, h) * 0.4;
-    const startX = Math.max(1, Math.floor(centerX - regionSize / 2));
-    const endX = Math.min(w - 1, Math.floor(centerX + regionSize / 2));
-    const startY = Math.max(1, Math.floor(centerY - regionSize / 2));
-    const endY = Math.min(h - 1, Math.floor(centerY + regionSize / 2));
-
-    let laplacianSum = 0;
-    let laplacianCount = 0;
-    for (let y = startY; y < endY; y++) {
-      for (let x = startX; x < endX; x++) {
-        const idx = y * w + x;
-        const laplacian = 5 * grayValues[idx]
-          - grayValues[(y - 1) * w + x]
-          - grayValues[(y + 1) * w + x]
-          - grayValues[y * w + (x - 1)]
-          - grayValues[y * w + (x + 1)];
-        laplacianSum += laplacian;
-        laplacianCount++;
-      }
-    }
-    const laplacianMean = laplacianSum / laplacianCount;
-    const laplacianVariance = grayValues
-      .slice(startY * w + startX, endY * w + endX)
-      .reduce((sum, val) => sum + Math.pow(val - laplacianMean, 2), 0) / laplacianCount;
-
-    // Scale up variance to match full-resolution expectations
-    const sharpnessScore = laplacianVariance * (1 / scale) * (1 / scale);
-    setSharpness(sharpnessScore);
-
-    // Text detection heuristic: high contrast edges in center region
-    let edgeCount = 0;
-    for (let y = startY; y < endY; y += 2) {
-      for (let x = startX; x < endX; x += 2) {
-        const idx = y * w + x;
-        if (grayValues[idx] > 200 || grayValues[idx] < 50) edgeCount++;
-      }
-    }
-    const textDetected = edgeCount > 50;
-    setHasText(textDetected);
-
-    // Overall quality pass
-    const pass = sharpnessScore > SHARPNESS_THRESHOLD
-      && meanBrightness > MIN_BRIGHTNESS
-      && meanBrightness < MAX_BRIGHTNESS
-      && stdDev > MIN_CONTRAST
-      && textDetected;
-
-    setQualityPass(pass);
-
-    if (!pass) {
-      let reason = '';
-      if (sharpnessScore <= SHARPNESS_THRESHOLD) reason = 'Blurry';
-      else if (meanBrightness <= MIN_BRIGHTNESS) reason = 'Too dark';
-      else if (meanBrightness >= MAX_BRIGHTNESS) reason = 'Overexposed';
-      else if (stdDev <= MIN_CONTRAST) reason = 'Low contrast';
-      else reason = 'No text detected';
-      setQualityReason(reason);
-    } else {
-      setQualityReason('Ready');
-    }
-
-    // Auto-capture logic
-    const now = Date.now();
-    const isIdle = captureState.type === 'IDLE';
-
-    if (pass && isIdle && !isCapturing) {
-      setConsecutiveGoodFrames(c => c + 1);
-      // Auto-capture after enough good frames and delay
-      if (consecutiveGoodFrames >= REQUIRED_GOOD_FRAMES && now - lastAutoCaptureTime.current > AUTO_CAPTURE_DELAY_MS) {
-        lastAutoCaptureTime.current = now;
-        triggerAutoCapture();
-      }
-    } else {
-      setConsecutiveGoodFrames(0);
-    }
-
-    analysisFrameId.current = requestAnimationFrame(analyzeFrame);
-  }, [view, captureState, isCapturing, consecutiveGoodFrames]);
-
-  // Start/stop analysis with camera view
-  useEffect(() => {
-    if (view === 'CAMERA') {
-      analysisFrameId.current = requestAnimationFrame(analyzeFrame);
-    } else {
-      if (analysisFrameId.current) cancelAnimationFrame(analysisFrameId.current);
-    }
+    })();
     return () => {
-      if (analysisFrameId.current) cancelAnimationFrame(analysisFrameId.current);
+      cancelled = true;
+      streamRef.current?.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+      setCameraReady(false);
+      setTorchOn(false);
+      torchOnRef.current = false;
     };
-  }, [view, analyzeFrame]);
+  }, [view, cameraRetry]);
 
-  const triggerAutoCapture = () => {
-    if (!videoRef.current || !canvasRef.current || isCapturing) return;
-
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    setIsCapturing(true);
-    setShowShutterAnimation(true);
-
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    const cropW = vw * 0.80;
-    const cropH = vh * 0.55;
-    const startX = (vw - cropW) / 2;
-    const startY = (vh - cropH) / 2;
-
-    canvas.width = cropW;
-    canvas.height = cropH;
-    ctx.drawImage(video, startX, startY, cropW, cropH, 0, 0, cropW, cropH);
-
-    canvas.toBlob((blob) => {
-      setShowShutterAnimation(false);
-      if (blob) {
-        const file = new File([blob], `capture_${Date.now()}.jpg`, { type: "image/jpeg" });
-        handleAutoCapture(file);
-      }
-      setIsCapturing(false);
-    }, 'image/jpeg', 0.92);
+  const setTorch = async (on: boolean) => {
+    const t = streamRef.current?.getVideoTracks()[0];
+    if (!t) return;
+    try {
+      await t.applyConstraints({ advanced: [{ torch: on }] } as any);
+      torchOnRef.current = on;
+      setTorchOn(on);
+    } catch { /* light not available */ }
   };
 
-  const handleAutoCapture = (file: File) => {
-    setCaptureState(prev => {
-      if (prev.type === 'IDLE') {
-        // First capture = primary photo
-        return { type: 'CAPTURING_PRODUCT', primaryFile: file, extraFiles: [], currentStep: 0 };
-      } else if (prev.type === 'CAPTURING_PRODUCT') {
-        if (prev.currentStep === 0) {
-          // Primary captured, now at step 1 (first extra)
-          return {
-            type: 'CAPTURING_PRODUCT',
-            primaryFile: prev.primaryFile,
-            extraFiles: [file],
-            currentStep: 1
-          };
-        } else if (prev.currentStep < 3) {
-          // Add extra angle
-          return {
-            type: 'CAPTURING_PRODUCT',
-            primaryFile: prev.primaryFile,
-            extraFiles: [...prev.extraFiles, file],
-            currentStep: prev.currentStep + 1
-          };
+  // ── Taking a photo: ONE place, used by the round button and by Auto mode ──
+  const grabFrame = async (): Promise<File | null> => {
+    const v = videoRef.current, st = stageRef.current;
+    if (!v || !st) return null;
+    const src = boxSource(v, st);
+    if (!src) return null;
+    const k = Math.min(1, 1600 / Math.max(src.sw, src.sh));
+    const w = Math.round(src.sw * k), h = Math.round(src.sh * k);
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    c.getContext("2d")!.drawImage(v, src.sx, src.sy, src.sw, src.sh, 0, 0, w, h);
+    const blob = await new Promise<Blob | null>(r => c.toBlob(r, "image/jpeg", 0.92));
+    return blob ? new File([blob], `capture_${Date.now()}.jpg`, { type: "image/jpeg" }) : null;
+  };
+
+  const addShot = (file: File) => {
+    const shot = newShot(file);
+    if (isMulti) {
+      if (!currentPrimary) setCurrentPrimary(shot);
+      else if (currentExtras.length < MAX_EXTRAS) setCurrentExtras(x => [...x, shot]);
+    } else {
+      setBatched(b => [...b, { id: shot.id, primary: shot, extras: [] }]);
+    }
+  };
+
+  const capture = async () => {
+    if (capturingRef.current || !cameraReady || multiFull) return;
+    capturingRef.current = true;
+    setIsCapturing(true);
+    setFlashTick(t => t + 1);
+    try { navigator.vibrate?.(25); } catch { /* not supported */ }
+    try {
+      const f = await grabFrame();
+      if (f) addShot(f); else showToast("Could not take the photo. Please try again.");
+    } catch {
+      showToast("Could not take the photo. Please try again.");
+    } finally {
+      capturingRef.current = false;
+      setIsCapturing(false);
+    }
+  };
+
+  // The checker below runs from a timer, so it reads the newest values from here
+  const latest = useRef({ autoMode, capture, setTorch });
+  latest.current = { autoMode, capture, setTorch };
+
+  // ── Live checks: sharpness (centre of the box), darkness, movement. Never blocks the shutter. ──
+  useEffect(() => {
+    if (view !== "CAMERA" || !cameraReady) return;
+    const id = window.setInterval(() => {
+      const v = videoRef.current, st = stageRef.current;
+      if (!v || !st || v.readyState < 2) return;
+      const src = boxSource(v, st);
+      if (!src) return;
+      const aw = 160, ah = Math.max(40, Math.round((aw * src.sh) / src.sw));
+      const c = analysisCanvas.current || (analysisCanvas.current = document.createElement("canvas"));
+      c.width = aw; c.height = ah;
+      const ctx = c.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.drawImage(v, src.sx, src.sy, src.sw, src.sh, 0, 0, aw, ah);
+      let data: Uint8ClampedArray;
+      try { data = ctx.getImageData(0, 0, aw, ah).data; } catch { return; }
+
+      const n = aw * ah;
+      const gray = new Float32Array(n);
+      let sum = 0, blown = 0;
+      for (let i = 0, p = 0; i < n; i++, p += 4) {
+        const g = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+        gray[i] = g; sum += g; if (g >= 245) blown++;
+      }
+      const mean = sum / n, blownPct = (blown * 100) / n;
+
+      // Sharpness: variance of the Laplacian, smoothed over frames
+      let ls = 0, lss = 0, lc = 0;
+      for (let y = 1; y < ah - 1; y++) {
+        for (let x = 1; x < aw - 1; x++) {
+          const i = y * aw + x;
+          const l = gray[i - aw] + gray[i + aw] + gray[i - 1] + gray[i + 1] - 4 * gray[i];
+          ls += l; lss += l * l; lc++;
         }
       }
-      return prev;
-    });
-    setOverrideTapCount(0);
+      const sharpRaw = lc ? lss / lc - (ls / lc) * (ls / lc) : 1000;
+      sharpRef.current = sharpRef.current <= 0 ? sharpRaw : sharpRef.current * 0.5 + sharpRaw * 0.5;
+
+      // Movement: how much the picture changed since the last look (smoothed)
+      const prev = prevGray.current;
+      let motion = 0;
+      if (prev && prev.length === n) {
+        let s2 = 0, k = 0;
+        for (let i = 0; i < n; i += 4) { s2 += Math.abs(gray[i] - prev[i]); k++; }
+        motion = s2 / k;
+      }
+      prevGray.current = gray;
+      motionRef.current = motionRef.current * 0.5 + motion * 0.5;
+
+      let next: Status = "ok";
+      if (motionRef.current > MOTION_LIMIT) next = "steady";
+      else if (mean < DARK_LEVEL) next = "dark";
+      else if (sharpRef.current < SHARPNESS_THRESHOLD) next = "blurry";
+      if (next !== statusRef.current) { statusRef.current = next; setStatus(next); }
+
+      // Light helper: dark shop -> light on once; glare from our own light -> off
+      const L = latest.current;
+      if (mean < 55 && !torchOnRef.current && !torchUserRef.current && !torchBlockedRef.current) L.setTorch(true);
+      if (torchOnRef.current && !torchUserRef.current && blownPct > 15) { torchBlockedRef.current = true; L.setTorch(false); }
+
+      // Auto mode: shoot after about 1 second of good framing, then wait for the framing to break (next product)
+      const now = Date.now();
+      if (next === "ok") {
+        goodRef.current++;
+        if (L.autoMode && goodRef.current >= REQUIRED_GOOD_FRAMES && rearmRef.current &&
+            now - lastAutoRef.current > AUTO_CAPTURE_DELAY_MS && !capturingRef.current) {
+          rearmRef.current = false;
+          lastAutoRef.current = now;
+          L.capture();
+        }
+      } else {
+        goodRef.current = 0;
+        rearmRef.current = true;
+      }
+    }, ANALYSIS_MS);
+    return () => window.clearInterval(id);
+  }, [view, cameraReady]);
+
+  // ── Queue helpers ──
+  const clearCurrent = () => {
+    if (currentPrimary) URL.revokeObjectURL(currentPrimary.url);
+    currentExtras.forEach(s => URL.revokeObjectURL(s.url));
+    setCurrentPrimary(null);
+    setCurrentExtras([]);
+  };
+  const switchMode = (multi: boolean) => { if (multi !== isMulti) { clearCurrent(); setIsMulti(multi); } };
+  const commitBundle = () => {
+    if (!currentPrimary) return;
+    setBatched(b => [...b, { id: currentPrimary.id, primary: currentPrimary, extras: currentExtras }]);
+    setCurrentPrimary(null);
+    setCurrentExtras([]);
+    showToast("Saved. Take the next product.");
+  };
+  const removeBundle = (index: number) => {
+    const b = batched[index];
+    if (b) { URL.revokeObjectURL(b.primary.url); b.extras.forEach(s => URL.revokeObjectURL(s.url)); }
+    const left = batched.filter((_, i) => i !== index);
+    setBatched(left);
+    if (left.length === 0) setShowReview(false);
   };
 
-  const handleManualCapture = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+  // ── Camera photos -> verification grid (shows the grid as soon as the first product is ready) ──
+  const processImages = async (bundles: Bundle[]) => {
+    if (!bundles.length || bulk) return;
+    setScannedProducts([]);
+    setShowValidationErrors(false);
+    setBulk({ done: 0, total: bundles.length });
+    setView("PROCESSING");
+    let ok = 0;
 
-    // Quality gate check (allow override after 2 taps)
-    const now = Date.now();
-    const canOverride = now < tapAnywayUntil.current;
-
-    if (!qualityPass && !canOverride) {
-      tapAnywayUntil.current = now + 4000;
-      setOverrideTapCount(c => c + 1);
-      if (overrideTapCount >= 1) {
-        setQualityTipMessage(getQualityTip(qualityReason));
-        setShowQualityTip(true);
-      }
-      return;
-    }
-
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    setIsCapturing(true);
-    setShowShutterAnimation(true);
-
-    const vw = video.videoWidth;
-    const vh = video.videoHeight;
-    const cropW = vw * 0.80;
-    const cropH = vh * 0.55;
-    const startX = (vw - cropW) / 2;
-    const startY = (vh - cropH) / 2;
-
-    canvas.width = cropW;
-    canvas.height = cropH;
-    ctx.drawImage(video, startX, startY, cropW, cropH, 0, 0, cropW, cropH);
-
-    canvas.toBlob((blob) => {
-      setShowShutterAnimation(false);
-      if (blob) {
-        const file = new File([blob], `capture_${Date.now()}.jpg`, { type: "image/jpeg" });
-        handleAutoCapture(file);
-      }
-      setIsCapturing(false);
-    }, 'image/jpeg', 0.92);
-  };
-
-  const handleCaptureStateAction = (action: 'DONE' | 'RETAKE' | 'CONTINUE' | 'PROCESS_ALL') => {
-    setCaptureState(prev => {
-      switch (action) {
-        case 'DONE':
-          if (prev.type === 'CAPTURING_PRODUCT' && prev.primaryFile) {
-            return {
-              type: 'REVIEW_QUEUE',
-              products: [{ primary: prev.primaryFile, extras: prev.extraFiles }]
-            };
-          }
-          return prev;
-        case 'RETAKE':
-          return { type: 'IDLE' };
-        case 'CONTINUE':
-          return { type: 'IDLE' };
-        case 'PROCESS_ALL':
-          if (prev.type === 'REVIEW_QUEUE' && prev.products.length > 0) {
-            setTimeout(() => processImages(prev.products), 0);
-          }
-          return prev;
-        default:
-          return prev;
-      }
-    });
-  };
-
-  const processImages = async (products: { primary: File; extras: File[] }[]) => {
-    if (products.length === 0) return;
-    setView('PROCESSING');
-    setCaptureState({ type: 'IDLE' });
-
-    const results: ScannedProduct[] = [];
-    let failedCount = 0;
-
-    for (let i = 0; i < products.length; i += 3) {
-      const chunk = products.slice(i, i + 3);
-      const promises = chunk.map(async (bundle) => {
+    for (let i = 0; i < bundles.length; i += 3) {
+      await Promise.all(bundles.slice(i, i + 3).map(async b => {
+        let product: ScannedProduct | null = null;
         try {
-          const res = await uploadAndPredict(bundle.primary);
+          const res = await uploadAndPredict(b.primary.file);
           if (res) {
             const extraIds: string[] = [];
-            for (const extraFile of bundle.extras) {
-              const extraRes = await uploadAndPredict(extraFile, true);
-              if (extraRes) extraIds.push(extraRes.temp_image_id);
+            for (const ex of b.extras) {
+              try { const r = await uploadAndPredict(ex.file, true); if (r) extraIds.push(r.temp_image_id); } catch { /* skip this extra */ }
             }
-
-            return {
+            product = {
               id: crypto.randomUUID(),
-              file: bundle.primary,
-              previewUrl: getImageUrl(res.temp_image_id),
+              file: b.primary.file,
+              previewUrl: imgUrl(res.temp_image_id),
               predictedName: res.predicted_name || "",
               predictedCategory: res.predicted_category || "Kirana",
               predictedUnit: res.predicted_unit || "per_piece",
@@ -435,787 +746,593 @@ export default function AddProductScreen() {
               alternatives: res.alternative_names || [],
               catalogImageUrl: res.catalog_image_url,
               isProcessing: false,
-              extraFiles: bundle.extras,
-              extraTempIds: extraIds
+              extraFiles: b.extras.map(x => x.file),
+              extraTempIds: extraIds,
             } as ScannedProduct;
-          } else {
-            failedCount++;
-            return null;
           }
         } catch (err) {
           console.error("Failed to process image:", err);
-          failedCount++;
-          return null;
         }
-      });
-      const chunkResults = await Promise.all(promises);
-      chunkResults.forEach(r => { if (r) results.push(r); });
-    }
-
-    if (failedCount > 0) {
-      alert(`Failed to process ${failedCount} image(s). Please try again.`);
-    }
-
-    setScannedProducts(results);
-    setView('GRID');
-  };
-
-  // 3. Handle Gallery Selection
-  const handleGallerySelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const files = Array.from(e.target.files);
-      setView('PROCESSING');
-
-      const results: GalleryScannedProduct[] = [];
-
-      for (const file of files) {
-        const res = await uploadAndPredict(file);
-        if (res) {
-          const bgUrl = res.was_catalog_used_by_default ? res.original_temp_id : res.temp_image_id;
-          results.push({
-            id: crypto.randomUUID(),
-            localFile: file,
-            localUrl: URL.createObjectURL(file),
-            predictedName: res.predicted_name || "",
-            predictedCategory: res.predicted_category || "Kirana",
-            predictedUnit: res.predicted_unit || "per_piece",
-            predictedPrice: res.predicted_price || "0",
-            bgRemovedUrl: bgUrl,
-            originalS3Url: undefined,
-            catalogImageUrl: res.catalog_image_url,
-            wasCatalogUsed: res.was_catalog_used_by_default || false,
-            aiConfidence: res.predicted_confidence,
-            alternatives: res.alternative_names || [],
-            priceFromAi: (res.predicted_price ? parseFloat(res.predicted_price) : 0) > 0,
-            selectedSide: bgUrl ? 'BackgroundRemoved' : 'Original',
-            isProcessing: false,
-            needsCrop: false,
-            extraFiles: [],
-            extraS3Urls: []
-          });
+        setBulk(s => (s ? { ...s, done: s.done + 1 } : s));
+        if (product) {
+          ok++;
+          const np = product;
+          setScannedProducts(prev => [...prev, np]);
+          setView("GRID");
         }
-      }
-
-      setGalleryProducts(results);
-      setView('GALLERY_GRID');
-      e.target.value = '';
+      }));
     }
-  };
 
-  // 5. Save All
-  const saveAllProducts = async () => {
-    if (!userId || isSaving) return;
-    setIsSaving(true);
-
-    const isGallery = view === 'GALLERY_GRID';
-    const productsToSave = isGallery ? galleryProducts : scannedProducts;
-
-    if (productsToSave.length === 0) {
-      setIsSaving(false);
+    setBulk(null);
+    if (ok === 0) {
+      // Nothing worked: go back to the camera and KEEP the photos, so nothing is lost
+      showToast("Could not read the photos. Check your internet and try again.");
+      setView("CAMERA");
       return;
     }
+    if (ok < bundles.length) showToast(`${bundles.length - ok} photo(s) could not be read.`);
+    setBatched([]);
+  };
 
-    const hasInvalid = productsToSave.some(p => p.predictedName.trim() === "" || parseFloat(p.predictedPrice) <= 0);
-    if (hasInvalid) {
+  // ── Gallery photos -> verification grid (the grid opens at once, products fill in as they are read) ──
+  const handleGallerySelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    let files = Array.from(input.files || []);
+    input.value = ""; // so the same photos can be picked again
+    if (!files.length) return;
+    if (files.length > MAX_GALLERY) { showToast(`Only the first ${MAX_GALLERY} photos were taken.`); files = files.slice(0, MAX_GALLERY); }
+
+    batched.forEach(b => { URL.revokeObjectURL(b.primary.url); b.extras.forEach(s => URL.revokeObjectURL(s.url)); });
+    clearCurrent();
+    setBatched([]);
+    setScannedProducts([]);
+    setShowValidationErrors(false);
+
+    const items = files.map(file => ({
+      id: crypto.randomUUID(),
+      localFile: file,
+      localUrl: URL.createObjectURL(file),
+      predictedName: "",
+      predictedCategory: "Kirana",
+      predictedUnit: "per_piece",
+      predictedPrice: "0",
+      bgRemovedUrl: undefined,
+      originalS3Url: undefined,
+      catalogImageUrl: undefined,
+      wasCatalogUsed: false,
+      aiConfidence: undefined,
+      alternatives: [],
+      priceFromAi: false,
+      selectedSide: "Original",
+      isProcessing: true,
+      needsCrop: false,
+      extraFiles: [],
+      extraS3Urls: [],
+    })) as unknown as GalleryScannedProduct[];
+    setGalleryProducts(items);
+    setView("GALLERY_GRID");
+
+    for (let i = 0; i < items.length; i += 3) {
+      await Promise.all(items.slice(i, i + 3).map(async it => {
+        let patch: Partial<GalleryScannedProduct> = { isProcessing: false }; // if reading fails the owner can still fill it in by hand
+        try {
+          const res = await uploadAndPredict(it.localFile);
+          if (res) {
+            const bgUrl = res.was_catalog_used_by_default ? res.original_temp_id : res.temp_image_id;
+            patch = {
+              predictedName: res.predicted_name || "",
+              predictedCategory: res.predicted_category || "Kirana",
+              predictedUnit: res.predicted_unit || "per_piece",
+              predictedPrice: res.predicted_price || "0",
+              bgRemovedUrl: bgUrl,
+              catalogImageUrl: res.catalog_image_url,
+              wasCatalogUsed: res.was_catalog_used_by_default || false,
+              aiConfidence: res.predicted_confidence,
+              alternatives: res.alternative_names || [],
+              priceFromAi: (res.predicted_price ? parseFloat(res.predicted_price) : 0) > 0,
+              selectedSide: bgUrl ? "BackgroundRemoved" : "Original",
+              isProcessing: false,
+            } as Partial<GalleryScannedProduct>;
+          }
+        } catch (err) { console.error(err); }
+        setGalleryProducts(prev => prev.map(p => (p.id === it.id ? { ...p, ...patch } : p)));
+      }));
+    }
+  };
+
+  const openGallery = () => {
+    if (unsentCount > 0) setShowGalleryWarning(true);
+    else galleryInputRef.current?.click();
+  };
+
+  // ── Editing ──
+  const editScanned = (p: ScannedProduct) => setEditing({
+    kind: "scanned",
+    draft: {
+      id: p.id, name: p.predictedName, price: p.predictedPrice, unit: p.predictedUnit, category: p.predictedCategory,
+      alternatives: p.alternatives || [], priceFromAi: !!p.priceFromAi,
+      ownPhoto: p.originalTempId || "", catalogPhoto: p.catalogImageUrl || "", photoId: p.tempImageId,
+    },
+  });
+  const editGallery = (p: GalleryScannedProduct) => setEditing({
+    kind: "gallery",
+    draft: {
+      id: p.id, name: p.predictedName, price: p.predictedPrice, unit: p.predictedUnit, category: p.predictedCategory,
+      alternatives: p.alternatives || [], priceFromAi: !!p.priceFromAi, ownPhoto: "", catalogPhoto: "", photoId: "",
+    },
+  });
+  const saveEdit = (d: Draft) => {
+    if (editing?.kind === "gallery") {
+      setGalleryProducts(prev => prev.map(p => p.id === d.id
+        ? { ...p, predictedName: d.name, predictedPrice: d.price, predictedCategory: d.category, predictedUnit: d.unit, priceFromAi: d.priceFromAi } : p));
+    } else {
+      setScannedProducts(prev => prev.map(p => p.id === d.id
+        ? { ...p, predictedName: d.name, predictedPrice: d.price, predictedCategory: d.category, predictedUnit: d.unit,
+            priceFromAi: d.priceFromAi, tempImageId: d.photoId || p.tempImageId, previewUrl: imgUrl(d.photoId || p.tempImageId) } : p));
+    }
+    setEditing(null);
+  };
+
+  const cropGallery = (id: string, f: File) => setGalleryProducts(prev => prev.map(p => {
+    if (p.id !== id) return p;
+    URL.revokeObjectURL(p.localUrl);
+    return { ...p, localFile: f, localUrl: URL.createObjectURL(f), originalS3Url: undefined, selectedSide: "Original", needsCrop: false };
+  }));
+
+  // ── Save everything ──
+  const missing = (p: { predictedName: string; predictedPrice: string; isProcessing?: boolean }) =>
+    !p.predictedName.trim() || priceNum(p.predictedPrice) <= 0 || !!p.isProcessing;
+
+  const saveAll = async () => {
+    if (isSaving || isDone) return;
+    if (!userId) { showToast("Please log in again to add products."); return; }
+    const isGallery = view === "GALLERY_GRID";
+    const list = isGallery ? galleryProducts : scannedProducts;
+    if (!list.length) return;
+    if (list.some(missing)) {
       setShowValidationErrors(true);
-      alert("Please ensure all products have a name and a valid price.");
-      setIsSaving(false);
+      showToast("Fill the name and price of the products marked in red.");
       return;
     }
     setShowValidationErrors(false);
+    setIsSaving(true);
+    setSavedCount(0);
 
-    const payloadProducts: BulkProductItem[] = [];
+    try {
+      const payload: BulkProductItem[] = [];
+      for (const p of list) {
+        let primaryTempId = "";
+        let extraIds: string[] = [];
+        let skipExtraBgRemoval = false;
 
-    for (const p of productsToSave) {
-      let primaryTempId = '';
-      let extraIds: string[] = [];
-      let skipExtraBgRemoval = false;
-
-      if (isGallery) {
-        const gp = p as GalleryScannedProduct;
-        skipExtraBgRemoval = gp.selectedSide === 'Original';
-
-        if (skipExtraBgRemoval) {
-           primaryTempId = gp.originalS3Url || '';
-           if (!primaryTempId) {
-             const res = await uploadAndPredict(gp.localFile, true);
-             if (res) primaryTempId = res.temp_image_id;
-           }
+        if (isGallery) {
+          const gp = p as GalleryScannedProduct;
+          skipExtraBgRemoval = gp.selectedSide === "Original";
+          if (skipExtraBgRemoval) {
+            primaryTempId = gp.originalS3Url || "";
+            if (!primaryTempId) {
+              const res = await uploadAndPredict(gp.localFile, true);
+              if (res) primaryTempId = res.temp_image_id;
+            }
+          } else {
+            primaryTempId = gp.bgRemovedUrl || "";
+          }
+          if (!primaryTempId) throw new Error("photo upload failed");
+          for (const f of gp.extraFiles) {
+            const res = await uploadAndPredict(f, true);
+            if (res) extraIds.push(res.temp_image_id);
+          }
         } else {
-           primaryTempId = gp.bgRemovedUrl || '';
+          const sp = p as ScannedProduct;
+          primaryTempId = sp.tempImageId;
+          extraIds = sp.extraTempIds;
         }
 
-        for (const f of gp.extraFiles) {
-           const res = await uploadAndPredict(f, true);
-           if (res) extraIds.push(res.temp_image_id);
-        }
+        payload.push({
+          product_name: p.predictedName.trim(),
+          price: parseFloat(p.predictedPrice),
+          unit: p.predictedUnit,
+          category: p.predictedCategory,
+          temp_image_id: primaryTempId,
+          extra_image_ids: extraIds,
+          skip_extra_bg_removal: skipExtraBgRemoval,
+        });
+        setSavedCount(c => c + 1);
+      }
+
+      const success = await bulkAddProducts({ owner_id: userId, products: payload });
+      if (success) {
+        setIsDone(true);
+        showToast("Products added.");
+        setTimeout(() => router.push("/myshop"), 700);
       } else {
-        const sp = p as ScannedProduct;
-        primaryTempId = sp.tempImageId;
-        extraIds = sp.extraTempIds;
+        showToast("Could not save the products. Please try again.");
       }
-
-      payloadProducts.push({
-        product_name: p.predictedName,
-        price: parseFloat(p.predictedPrice),
-        unit: p.predictedUnit,
-        category: p.predictedCategory,
-        temp_image_id: primaryTempId,
-        extra_image_ids: extraIds,
-        skip_extra_bg_removal: skipExtraBgRemoval
-      });
-    }
-
-    const success = await bulkAddProducts({
-      owner_id: userId,
-      products: payloadProducts
-    });
-
-    setIsSaving(false);
-    if (success) {
-      alert("All products added successfully!");
-      router.push("/myshop");
-    } else {
-      alert("Failed to save products. Please try again.");
+    } catch (err) {
+      console.error(err);
+      showToast("A photo did not upload. Check your internet and try again.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  // 6. Voice Input for Edit Modal
-  const startVoiceInput = () => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      alert("Voice typing is not supported in this browser.");
-      return;
-    }
-    const recognition = new SpeechRecognition();
-    recognition.lang = 'en-IN';
-    recognition.onresult = (event: any) => {
-      const text = event.results[0][0].transcript;
-      if (editingProduct) {
-        setEditingProduct({ ...editingProduct, predictedName: text });
-      }
-    };
-    recognition.start();
+  // ── Back button ──
+  const handleBack = () => {
+    if (isSaving) return;
+    if (hasWork) setShowExit(true); else router.back();
   };
 
-  // Helper for quality tips
-  const getQualityTip = (reason: string) => {
-    switch (reason) {
-      case 'Blurry': return 'Hold phone steady with two hands, elbows tucked. Tap screen to focus on label. Clean camera lens.';
-      case 'Too dark': return 'Turn on flash or move to better lighting. Avoid shadows on the product.';
-      case 'Overexposed': return 'Reduce flash intensity or move back from bright lights. Avoid direct glare on shiny packs.';
-      case 'Low contrast': return 'Ensure product label faces camera directly. Avoid busy or reflective backgrounds.';
-      case 'No text detected': return 'Move closer so label fills the frame. Ensure good lighting on text.';
-      default: return 'Retake photo with better lighting, stability, and framing.';
-    }
-  };
+  const statusText =
+    status === "steady" ? "Hold the phone steady"
+    : status === "dark" ? "Too dark. Turn on the light"
+    : status === "blurry" ? "Looks blurry. Hold steady or move a little"
+    : autoMode ? "Looks good. Hold still, taking the photo" : "Looks good. Tap the round button";
+  const framedWell = status === "ok";
+  const edge = framedWell ? "#4CAF50" : "#FF5252";
 
-  // Derived values
-  const isFramedWell = qualityPass;
-  const isIdle = captureState.type === 'IDLE';
-  const isCapturingProduct = captureState.type === 'CAPTURING_PRODUCT';
-  const isProductCaptured = captureState.type === 'PRODUCT_CAPTURED';
-  const isReviewQueue = captureState.type === 'REVIEW_QUEUE';
-  const queueProducts = isReviewQueue ? captureState.products : [];
+  const title = view === "GRID" ? "Verify products" : view === "GALLERY_GRID" ? "Review products" : "Add New Product";
+  const lastShot = batched.length ? batched[batched.length - 1].primary : null;
 
+  // ───────────────────────── UI ─────────────────────────
   return (
-    <div className="min-h-screen bg-black flex flex-col">
+    <div className={`fixed inset-0 z-40 flex flex-col ${isCam ? "bg-neutral-950 text-white" : "bg-gray-50 text-gray-900"}`}>
+      <input ref={galleryInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleGallerySelect} />
 
-      {/* CAMERA VIEW */}
-      {view === 'CAMERA' && (
-        <div className="flex-1 relative flex flex-col">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            className="absolute inset-0 w-full h-full object-cover"
-          />
-          <canvas ref={canvasRef} className="hidden" />
+      {/* Header: one slim row. On the camera screen the Auto / Gallery / Light buttons live here, so nothing floats over the picture. */}
+      <header className={`shrink-0 pt-[env(safe-area-inset-top)] ${isCam ? "bg-neutral-950" : "border-b border-gray-200 bg-white"}`}>
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-1 px-2 sm:gap-2 sm:px-4">
+          <button onClick={handleBack} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-white/10">
+            <Icon d={I.back} className="h-6 w-6" />
+          </button>
+          <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
 
-          {/* 1. RETICLE WITH ANIMATION */}
-          <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-            <div className={`relative w-[80%] h-[55%] border-4 rounded-lg transition-all duration-200 ${
-              isCapturingProduct ? 'border-blue-500' :
-              qualityPass ? 'border-green-500' : 'border-red-500'
-            }`}>
-              {/* Corner brackets */}
-              <div className="absolute -top-3 -left-3 w-6 h-6 border-t-6 border-l-6 rounded-tl-lg"
-                style={{ borderColor: isCapturingProduct ? '#3b82f6' : qualityPass ? '#22c55e' : '#ef4444' }} />
-              <div className="absolute -top-3 -right-3 w-6 h-6 border-t-6 border-r-6 rounded-tr-lg"
-                style={{ borderColor: isCapturingProduct ? '#3b82f6' : qualityPass ? '#22c55e' : '#ef4444' }} />
-              <div className="absolute -bottom-3 -left-3 w-6 h-6 border-b-6 border-l-6 rounded-bl-lg"
-                style={{ borderColor: isCapturingProduct ? '#3b82f6' : qualityPass ? '#22c55e' : '#ef4444' }} />
-              <div className="absolute -bottom-3 -right-3 w-6 h-6 border-b-6 border-r-6 rounded-br-lg"
-                style={{ borderColor: isCapturingProduct ? '#3b82f6' : qualityPass ? '#22c55e' : '#ef4444' }} />
+          {isCam && (
+            <>
+              <button
+                onClick={() => setAutoMode(a => !a)}
+                aria-pressed={autoMode}
+                className={`h-10 shrink-0 rounded-full px-3 text-sm font-bold ${autoMode ? "bg-purple-600 text-white" : "bg-white/10 text-white"}`}
+              >
+                Auto: {autoMode ? "ON" : "OFF"}
+              </button>
+              <button onClick={openGallery} aria-label="Choose photos from gallery" className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-medium">
+                <Icon d={I.gallery} className="h-5 w-5" />
+                <span className="hidden sm:inline">Gallery</span>
+              </button>
+              {torchSupported && (
+                <button
+                  onClick={() => { torchUserRef.current = true; setTorch(!torchOn); }}
+                  aria-label="Light"
+                  aria-pressed={torchOn}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 ${torchOn ? "text-yellow-300" : "text-white"}`}
+                >
+                  <Icon d={I.bolt} />
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </header>
 
-              {/* Center pulsing dot when ready */}
-              {qualityPass && isIdle && (
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-3 h-3 bg-green-500/30 border-2 border-green-500 rounded-full animate-pulse" />
+      {/* ───── CAMERA ───── */}
+      {view === "CAMERA" && (
+        <>
+          <div ref={stageRef} className="relative mx-auto min-h-0 w-full max-w-[560px] flex-1 overflow-hidden bg-black">
+            <video ref={videoRef} autoPlay playsInline muted className="absolute inset-0 h-full w-full object-cover" />
+
+            {/* The box = exactly the area that is saved. Green = good, red = fix something (both modes). */}
+            <div
+              className="pointer-events-none absolute rounded-2xl border-4 transition-colors duration-200"
+              style={{
+                left: `${((1 - BOX_W) / 2) * 100}%`,
+                top: `${(BOX_CY - BOX_H / 2) * 100}%`,
+                width: `${BOX_W * 100}%`,
+                height: `${BOX_H * 100}%`,
+                borderColor: edge,
+                boxShadow: "0 0 0 9999px rgba(0,0,0,0.20)",
+              }}
+            >
+              <span className="absolute left-1/2 top-1/2 h-0.5 w-7 -translate-x-1/2 -translate-y-1/2 opacity-70" style={{ background: edge }} />
+              <span className="absolute left-1/2 top-1/2 h-7 w-0.5 -translate-x-1/2 -translate-y-1/2 opacity-70" style={{ background: edge }} />
+            </div>
+
+            <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center px-4">
+              <p className={`max-w-full rounded-full bg-black/70 px-4 py-2 text-center text-sm font-semibold ${framedWell ? "text-white" : "text-red-400"}`}>
+                {cameraReady ? statusText : "Starting the camera…"}
+              </p>
+            </div>
+
+            {flashTick > 0 && <div key={flashTick} className="pointer-events-none absolute inset-0 bg-white" style={{ animation: "avflash 250ms ease-out forwards" }} />}
+
+            {cameraError && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-neutral-950 px-8 text-center">
+                <Icon d={I.camera} className="h-14 w-14 text-white/50" />
+                <p className="text-base">{cameraError}</p>
+                <p className="text-sm text-white/60">You can also add products from your gallery.</p>
+                <button onClick={() => setCameraRetry(n => n + 1)} className="mt-2 h-12 w-full max-w-xs rounded-xl bg-purple-600 font-bold">Try again</button>
+                <button onClick={openGallery} className="flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-xl border border-white/30 font-medium">
+                  <Icon d={I.gallery} className="h-5 w-5" /> Choose from gallery
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Controls: plain black, same as the page, no grey panel */}
+          {!cameraError && (
+            <div className="mx-auto w-full max-w-[560px] shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+              <div className="mx-auto mb-3 flex w-fit rounded-full bg-white/10 p-1">
+                {[false, true].map(multi => (
+                  <button
+                    key={String(multi)}
+                    onClick={() => switchMode(multi)}
+                    aria-pressed={isMulti === multi}
+                    className={`flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold ${isMulti === multi ? "bg-purple-600 text-white" : "text-white/60"}`}
+                  >
+                    <Icon d={multi ? I.layers : I.camera} className="h-[18px] w-[18px]" />
+                    {multi ? "4 photos" : "1 photo"}
+                  </button>
+                ))}
+              </div>
+
+              {isMulti && (
+                <div className="mb-3 flex items-center justify-center gap-2">
+                  <div className={`h-14 w-14 overflow-hidden rounded-lg bg-white/20 ${!currentPrimary ? "ring-2 ring-purple-500" : ""}`}>
+                    {currentPrimary && <img src={currentPrimary.url} alt="Main photo" className="h-full w-full object-cover" />}
+                  </div>
+                  {[0, 1, 2].map(i => (
+                    <div key={i} className={`h-12 w-12 overflow-hidden rounded-lg bg-white/20 ${currentPrimary && currentExtras.length === i ? "ring-2 ring-teal-400" : ""}`}>
+                      {currentExtras[i] && <img src={currentExtras[i].url} alt={`Extra photo ${i + 1}`} className="h-full w-full object-cover" />}
+                    </div>
+                  ))}
+                </div>
               )}
 
-              {/* Status text inside reticle */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-xs bg-black/50 px-2 py-1 rounded">
-                {isCapturingProduct && captureState.type === 'CAPTURING_PRODUCT'
-                  ? (captureState.currentStep === 0
-                    ? '📷 Capturing Main Photo...'
-                    : `📷 Capturing Angle ${captureState.currentStep} of 3...`)
-                  : qualityPass
-                    ? '✅ Perfect! Hold still — Auto-capturing...'
-                    : qualityReason === 'Blurry'
-                      ? '⚠️ Blurry — Hold steady'
-                      : qualityReason === 'Too dark'
-                        ? '🌙 Too dark — Turn on flash'
-                        : qualityReason === 'Overexposed'
-                          ? '☀️ Too bright — Reduce glare'
-                          : qualityReason === 'Low contrast'
-                            ? '📷 Low contrast — Face label to camera'
-                            : '📝 No text — Move closer to label'}
-              </div>
-            </div>
-          </div>
-
-          {/* 2. SHUTTER ANIMATION OVERLAY */}
-          {showShutterAnimation && (
-            <div
-              className="fixed inset-0 bg-white z-50 animate-flash"
-              style={{ animation: 'flash 0.2s ease-out' }}
-            />
-          )}
-
-          {/* 3. QUALITY DEBUG OVERLAY (Top Left - Collapsible) */}
-          <div className="absolute top-12 left-4 z-20">
-            <details className="group">
-              <summary className="cursor-pointer select-none">
-                <div className={`bg-black/70 text-white text-xs p-2 rounded font-mono flex items-center justify-between gap-2 min-w-[180px] ${qualityPass ? 'border border-green-500' : 'border border-yellow-500'}`}>
-                  <span>{qualityPass ? '✅ QUALITY PASS' : '⚠️ CHECKS'}</span>
-                  <span className="text-yellow-400">▼</span>
-                </div>
-              </summary>
-              <div className="bg-black/70 text-white text-xs p-2 rounded font-mono mt-1 border border-gray-600">
-                <div>Sharpness: {sharpness.toFixed(0)} ({sharpness > SHARPNESS_THRESHOLD ? '✅' : '❌'} &gt;{SHARPNESS_THRESHOLD})</div>
-                <div>Brightness: {brightness.toFixed(0)} ({brightness > MIN_BRIGHTNESS && brightness < MAX_BRIGHTNESS ? '✅' : '❌'} {MIN_BRIGHTNESS}-{MAX_BRIGHTNESS})</div>
-                <div>Contrast: {contrast.toFixed(0)} ({contrast > MIN_CONTRAST ? '✅' : '❌'} &gt;{MIN_CONTRAST})</div>
-                <div>Steady: {qualityPass || qualityReason !== 'Blurry' ? '✅' : '❌'}</div>
-                <div>Distance: {qualityPass || qualityReason !== 'Too far' ? '✅' : '❌'}</div>
-                <div>Text: {hasText ? '✅' : '❌'}</div>
-              </div>
-            </details>
-          </div>
-
-          {/* 4. STATUS BANNER (Top Center) */}
-          <div className="absolute top-8 left-1/2 -translate-x-1/2 z-20 animate-slide-down">
-            <div className={`px-5 py-3 rounded-full text-center font-semibold text-white text-sm shadow-lg ${
-              isCapturingProduct ? 'bg-blue-600' :
-              qualityPass ? 'bg-green-600' : 'bg-red-600'
-            }`}>
-              {isCapturingProduct && captureState.type === 'CAPTURING_PRODUCT'
-                ? (captureState.currentStep === 0
-                  ? '📷 Capturing Main Photo...'
-                  : `📷 Capturing Angle ${captureState.currentStep} of 3...`)
-                : qualityPass
-                  ? '✅ Perfect! Hold still — Auto-capturing...'
-                  : qualityReason === 'Blurry'
-                    ? '✋ Hold phone steady'
-                    : qualityReason === 'Too dark'
-                      ? '🌙 Too dark — Turn on flash'
-                      : qualityReason === 'Overexposed'
-                        ? '☀️ Too bright — Reduce glare'
-                        : qualityReason === 'Low contrast'
-                          ? '📷 Face label to camera'
-                          : '📝 No text — Move closer'}
-            </div>
-          </div>
-
-          {/* 5. FLASH BUTTON */}
-          <button
-            onClick={() => {
-              const track = stream?.getVideoTracks()[0];
-              if (track && 'torch' in track.getCapabilities()) {
-                const capabilities = track.getCapabilities() as MediaTrackCapabilities & { torch?: boolean };
-                if (capabilities.torch) {
-                  track.applyConstraints({ advanced: [{ torch: !capabilities.torch }] as any }).catch(() => {});
-                }
-              }
-            }}
-            className="absolute top-16 right-4 z-20 w-12 h-12 rounded-full bg-black/60 flex items-center justify-center"
-            aria-label="Toggle flash"
-          >
-            <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-            </svg>
-          </button>
-
-          {/* 6. GALLERY BUTTON */}
-          {(!isCapturingProduct && !isProductCaptured) && (
-            <label className="absolute top-28 right-4 z-20 w-14 h-28 bg-black/60 rounded-2xl flex flex-col items-center justify-center cursor-pointer p-2">
-              <input
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={handleGallerySelect}
-              />
-              <svg className="w-6 h-6 text-white mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-              <span className="text-white text-[10px] font-medium text-center">Gallery</span>
-            </label>
-          )}
-
-          {/* 7. CAPTURED PRODUCTS QUEUE (Bottom - Scrollable) */}
-          {(queueProducts.length > 0 || isCapturingProduct) && (
-            <div className="absolute bottom-0 left-0 right-0 pb-24 px-4 z-20">
-              {/* Queue Header */}
-              {(queueProducts.length > 0 || isCapturingProduct) && (
-                <div className="flex items-center justify-between mb-3 px-2">
-                  <span className="text-white font-bold text-lg">
-                    {isCapturingProduct ? 'Current Product' : `Captured: ${queueProducts.length}`}
-                  </span>
-                  {queueProducts.length > 0 && (
-                    <span className="text-white/70 text-sm">Swipe to review</span>
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+                <div className="flex justify-start">
+                  {lastShot && (
+                    <button onClick={() => setShowReview(true)} aria-label="See your photos" className="relative h-14 w-14">
+                      <img src={lastShot.url} alt="Last photo" className="h-full w-full rounded-xl border-2 border-white object-cover" />
+                      <span className="absolute -right-1.5 -top-1.5 rounded-full bg-purple-600 px-2 py-0.5 text-xs font-bold">{batched.length}</span>
+                    </button>
                   )}
                 </div>
-              )}
 
-              {/* Horizontal scroll of products */}
-              <div className="flex space-x-3 pb-2 overflow-x-auto scrollbar-hide">
-                {/* Current product being captured */}
-                {isCapturingProduct && captureState.type === 'CAPTURING_PRODUCT' && (
-                  <div className="flex-shrink-0 w-24 flex flex-col items-center">
-                    <div className="relative w-20 h-20 rounded-xl border-3 bg-gray-900/50 overflow-hidden">
-                      {captureState.currentStep === 0 ? (
-                        <div className="w-full h-full flex items-center justify-center border-3 border-green-500">
-                          <svg className="w-8 h-8 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-                          </svg>
-                        </div>
-                      ) : (
-                        captureState.primaryFile && (
-                          <img
-                            src={URL.createObjectURL(captureState.primaryFile)}
-                            className="w-full h-full object-cover"
-                          />
-                        )
-                      )}
-                      {/* Step indicator */}
-                      <div className="absolute -top-2 -right-2 bg-blue-500 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center">
-                        {captureState.currentStep === 0 ? '📷' : captureState.currentStep}
-                      </div>
-                    </div>
-                    {/* Extra angles preview */}
-                    {captureState.extraFiles.length > 0 && (
-                      <div className="flex space-x-1 mt-1">
-                        {captureState.extraFiles.map((_, i) => (
-                          <div key={i} className="w-5 h-5 rounded bg-gray-700 border border-gray-500" />
-                        ))}
-                        {captureState.extraFiles.length < 3 && (
-                          <div className="w-5 h-5 rounded bg-gray-800 border-2 border-dashed border-gray-500" />
+                <button
+                  onClick={capture}
+                  disabled={isCapturing || multiFull || !cameraReady}
+                  aria-label="Take photo"
+                  className={`flex h-20 w-20 items-center justify-center rounded-full border-4 border-white transition-transform active:scale-95 ${isCapturing || multiFull || !cameraReady ? "bg-gray-500" : "bg-purple-600"}`}
+                >
+                  <Icon d={I.camera} className="h-8 w-8" />
+                </button>
+
+                <div className="flex justify-end">
+                  {isMulti && currentPrimary ? (
+                    <button onClick={commitBundle} className="h-12 rounded-xl bg-purple-600 px-5 font-bold">Next</button>
+                  ) : batched.length > 0 ? (
+                    <button onClick={() => processImages(batched)} className="h-12 rounded-xl bg-teal-400 px-5 font-bold text-black">
+                      Process ({batched.length})
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {/* ───── PROCESSING ───── */}
+      {view === "PROCESSING" && (
+        <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
+          <div className="mb-6 h-16 w-16 animate-spin rounded-full border-4 border-purple-600 border-t-transparent" />
+          <h2 className="text-xl font-bold">Extracting products</h2>
+          <p className="mt-2 text-gray-500">Reading names, categories and prices…</p>
+          {bulk && <p className="mt-1 text-sm text-gray-500">{bulk.done} / {bulk.total}</p>}
+        </div>
+      )}
+
+      {/* ───── CAMERA VERIFICATION GRID ───── */}
+      {view === "GRID" && (
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto w-full max-w-6xl px-4 py-4">
+              <h2 className="text-base font-semibold">{scannedProducts.length} product{scannedProducts.length === 1 ? "" : "s"} ready</h2>
+              <p className="mb-3 text-sm text-gray-500">Tap a product to edit it. Tap ✕ to remove it.</p>
+              {bulk && (
+                <p className="mb-3 flex items-center gap-2 text-sm text-purple-700">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-purple-600 border-t-transparent" />
+                  Reading the rest: {bulk.done} / {bulk.total}
+                </p>
+              )}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                {scannedProducts.map(p => {
+                  const bad = showValidationErrors && missing(p);
+                  const price = priceNum(p.predictedPrice);
+                  const low = p.aiConfidence === "low" && !!p.predictedName;
+                  return (
+                    <div
+                      key={p.id}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => editScanned(p)}
+                      onKeyDown={e => { if (e.key === "Enter") editScanned(p); }}
+                      className={`relative flex cursor-pointer flex-col rounded-2xl border bg-white p-3 shadow-sm ${bad ? "border-2 border-red-500 bg-red-50" : "border-gray-200"}`}
+                    >
+                      <button
+                        onClick={e => { e.stopPropagation(); setScannedProducts(prev => prev.filter(x => x.id !== p.id)); }}
+                        aria-label="Remove product"
+                        className="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 shadow"
+                      >
+                        <Icon d={I.close} className="h-4 w-4" />
+                      </button>
+                      {bad && <p className="mb-1 text-xs font-bold text-red-500">Missing information</p>}
+                      <div className="relative mb-2 aspect-square overflow-hidden rounded-lg bg-gray-50">
+                        <img src={p.previewUrl} alt={p.predictedName} className="h-full w-full object-contain p-1" />
+                        {p.catalogImageUrl && (
+                          <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">
+                            {p.tempImageId === p.catalogImageUrl ? "Catalog photo" : "My photo"}
+                          </span>
                         )}
                       </div>
-                    )}
-                    <p className="text-white text-xs text-center mt-1">
-                      {captureState.currentStep === 0 ? 'Main Photo' : `Angle ${captureState.currentStep}/3`}
-                    </p>
-                  </div>
-                )}
-
-                {/* Captured products in queue */}
-                {queueProducts.map((product, index) => (
-                  <div key={index} className="flex-shrink-0 w-24 flex flex-col items-center">
-                    <div className="relative w-20 h-20 rounded-xl border-3 border-primary-500 bg-gray-900/50 overflow-hidden">
-                      <img
-                        src={URL.createObjectURL(product.primary)}
-                        className="w-full h-full object-cover"
-                      />
-                      {/* Number badge */}
-                      <div className="absolute -top-2 -right-2 bg-primary-500 text-white text-sm font-bold w-7 h-7 rounded-full flex items-center justify-center">
-                        {index + 1}
-                      </div>
-                      {/* Extra count */}
-                      {product.extras.length > 0 && (
-                        <div className="absolute bottom-1 left-1 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded">
-                          +{product.extras.length}
-                        </div>
-                      )}
+                      <p className={`line-clamp-2 min-h-[2.5rem] text-sm font-semibold ${!p.predictedName.trim() ? "text-red-500" : ""}`}>
+                        {p.predictedName.trim() || "Tap to add name"}
+                      </p>
+                      <p className="text-xs text-gray-500">{p.predictedCategory}</p>
+                      <p className={`mt-1 text-sm font-bold ${price > 0 ? "" : "text-red-500"}`}>
+                        {price > 0 ? `₹${shownPrice(p.predictedPrice)} / ${unitLabel(p.predictedUnit)}` : "Tap to add price"}
+                      </p>
+                      <p className={`min-h-[1rem] text-[11px] ${low ? "text-amber-600" : "text-gray-500"}`}>
+                        {low ? "Low confidence. Please check." : price > 0 && p.priceFromAi ? "AI estimate" : ""}
+                      </p>
                     </div>
-                    <p className="text-white text-xs text-center mt-1">Product {index + 1}</p>
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <SaveBar
+            count={scannedProducts.length}
+            missingCount={scannedProducts.filter(missing).length}
+            disabled={isSaving || isDone || !!bulk || scannedProducts.length === 0}
+            saving={isSaving}
+            saved={savedCount}
+            onSave={saveAll}
+          />
+        </>
+      )}
+
+      {/* ───── GALLERY VERIFICATION GRID ───── */}
+      {view === "GALLERY_GRID" && (
+        <>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto w-full max-w-6xl px-4 py-4">
+              <h2 className="text-base font-semibold">Pick the best photo for each product</h2>
+              <p className="mb-3 text-sm text-gray-500">Tap a photo to select it. You can also crop it or add more photos.</p>
+              {galleryBusy && (
+                <p className="mb-3 flex items-center gap-2 text-sm text-purple-700">
+                  <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-purple-600 border-t-transparent" />
+                  Reading products {galleryProducts.filter(p => !p.isProcessing).length} / {galleryProducts.length}
+                </p>
+              )}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {galleryProducts.map(p => (
+                  <GalleryRow
+                    key={p.id}
+                    p={p}
+                    showError={showValidationErrors && missing(p)}
+                    onSide={side => setGalleryProducts(prev => prev.map(x => (x.id === p.id ? { ...x, selectedSide: side } : x)))}
+                    onEdit={() => editGallery(p)}
+                    onRemove={() => { URL.revokeObjectURL(p.localUrl); setGalleryProducts(prev => prev.filter(x => x.id !== p.id)); }}
+                    onCropped={f => cropGallery(p.id, f)}
+                    onAddExtras={fs => setGalleryProducts(prev => prev.map(x => (x.id === p.id ? { ...x, extraFiles: [...x.extraFiles, ...fs].slice(0, MAX_EXTRAS) } : x)))}
+                    onRemoveExtra={i => setGalleryProducts(prev => prev.map(x => (x.id === p.id ? { ...x, extraFiles: x.extraFiles.filter((_, idx) => idx !== i) } : x)))}
+                  />
                 ))}
               </div>
             </div>
-          )}
+          </div>
+          <SaveBar
+            count={galleryProducts.length}
+            missingCount={galleryProducts.filter(missing).length}
+            disabled={isSaving || isDone || galleryBusy || galleryProducts.length === 0}
+            saving={isSaving}
+            saved={savedCount}
+            onSave={saveAll}
+          />
+        </>
+      )}
 
-          {/* 8. BOTTOM ACTION BUTTONS */}
-          <div className="absolute bottom-0 left-0 right-0 p-4 pb-safe flex flex-col items-center space-y-3">
-            {/* Main Action Buttons */}
-            <div className="w-full max-w-md flex flex-col space-y-3">
-              {isIdle && queueProducts.length === 0 && (
-                // Initial state - Gallery button as main action
-                <label className="w-full h-14 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center gap-3 text-white font-bold text-lg cursor-pointer">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    className="hidden"
-                    onChange={handleGallerySelect}
-                  />
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                  </svg>
-                  Choose from Gallery
-                </label>
-              )}
+      {/* ───── Dialogs ───── */}
+      {editing && <EditSheet draft={editing.draft} onClose={() => setEditing(null)} onSave={saveEdit} />}
 
-              {isIdle && queueProducts.length > 0 && (
-                // Process all button
-                <button
-                  onClick={() => handleCaptureStateAction('PROCESS_ALL')}
-                  className="w-full h-14 rounded-xl bg-teal-500 text-black font-bold text-lg flex items-center justify-center gap-3 shadow-lg"
-                >
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                  </svg>
-                  Process {queueProducts.length} Product{queueProducts.length !== 1 ? 's' : ''}
-                </button>
-              )}
-
-              {isCapturingProduct && captureState.type === 'CAPTURING_PRODUCT' && (
-                // Two buttons: Done with Product / Retake
-                <div className="flex space-x-3">
-                  {captureState.primaryFile && (
-                    <button
-                      onClick={() => handleCaptureStateAction('DONE')}
-                      className="flex-1 h-14 rounded-xl bg-green-500 text-white font-bold text-lg flex items-center justify-center gap-2"
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                      Done with Product
-                    </button>
-                  )}
-                  <button
-                    onClick={() => handleCaptureStateAction('RETAKE')}
-                    className={`flex-1 h-14 rounded-xl border-2 font-bold text-lg ${
-                      captureState.primaryFile
-                        ? 'border-white/30 text-white/70 bg-white/5'
-                        : 'border-white/20 text-white/50 bg-white/5'
-                    }`}
-                  >
-                    {captureState.primaryFile ? '🔄 Retake' : '✖️ Cancel'}
+      {showReview && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center sm:p-4" onClick={() => setShowReview(false)}>
+          <div className="w-full rounded-t-3xl bg-white p-5 text-gray-900 sm:max-w-md sm:rounded-2xl" onClick={e => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">Your photos ({batched.length})</h2>
+            <p className="mb-3 text-sm text-gray-500">Remove any blurry or wrong photo, then tap Done.</p>
+            <div className="flex gap-3 overflow-x-auto pb-2 pt-2">
+              {batched.map((b, i) => (
+                <div key={b.id} className="relative h-24 w-24 shrink-0">
+                  <img src={b.primary.url} alt={`Photo ${i + 1}`} className="h-full w-full rounded-xl bg-gray-100 object-cover" />
+                  {b.extras.length > 0 && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 text-[10px] text-white">+{b.extras.length}</span>}
+                  <button onClick={() => removeBundle(i)} aria-label="Remove photo" className="absolute -right-1.5 -top-1.5 rounded-full bg-black/80 p-1 text-white">
+                    <Icon d={I.close} className="h-4 w-4" />
                   </button>
                 </div>
-              )}
+              ))}
+            </div>
+            <button onClick={() => setShowReview(false)} className="mt-3 h-12 w-full rounded-xl bg-purple-600 font-bold text-white">Done</button>
+          </div>
+        </div>
+      )}
 
-              {isProductCaptured && (
-                <button
-                  onClick={() => handleCaptureStateAction('CONTINUE')}
-                  className="w-full h-14 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center gap-3 text-white font-bold text-lg"
-                >
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
-                  </svg>
-                  Continue to Next Product
-                </button>
-              )}
+      {showGalleryWarning && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowGalleryWarning(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-gray-900" onClick={e => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">Switch to gallery?</h2>
+            <p className="mt-2 text-sm text-gray-600">Photos you took but did not process yet will be lost if you pick from the gallery.</p>
+            <div className="mt-5 flex gap-3">
+              <button onClick={() => setShowGalleryWarning(false)} className="h-12 flex-1 rounded-xl border border-gray-300 font-bold text-gray-600">Cancel</button>
+              <button onClick={() => { setShowGalleryWarning(false); galleryInputRef.current?.click(); }} className="h-12 flex-1 rounded-xl bg-purple-600 font-bold text-white">Continue</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* PROCESSING VIEW */}
-      {view === 'PROCESSING' && (
-        <div className="flex-1 flex flex-col items-center justify-center bg-gray-100">
-          <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mb-4"></div>
-          <h2 className="text-xl font-bold text-black mb-2">Extracting Products</h2>
-          <p className="text-gray-600">Using AI to read names, categories, and prices...</p>
-        </div>
-      )}
-
-      {/* GRID VIEW - Camera Verification Grid */}
-      {view === 'GRID' && (
-        <div className="flex-1 flex flex-col bg-gray-50">
-          <div className="p-4 bg-white border-b">
-            <h2 className="text-lg font-semibold text-black mb-1">Products Ready ({scannedProducts.length})</h2>
-            <p className="text-sm text-gray-500">Tap any product to edit details.</p>
-          </div>
-
-          <div className="flex-1 overflow-y-auto pb-24 px-4">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
-              {scannedProducts.map((product) => {
-                const isInvalid = product.predictedName.trim() === "" || parseFloat(product.predictedPrice) <= 0;
-                const needsAttention = showValidationErrors && isInvalid;
-
-                return (
-                  <div
-                    key={product.id}
-                    onClick={() => setEditingProduct(product)}
-                    className={`bg-white rounded-xl shadow-sm border p-3 flex flex-col cursor-pointer transition-colors ${
-                      needsAttention ? 'border-red-500 border-2 bg-red-50' : 'border-gray-200'
-                    }`}
-                  >
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setScannedProducts(prev => prev.filter(p => p.id !== product.id)); }}
-                      className="absolute top-2 right-2 w-7 h-7 bg-white/90 rounded-full flex items-center justify-center z-10 hover:bg-white"
-                    >
-                      <svg className="w-3.5 h-3.5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-
-                    <div className="w-full aspect-square bg-gray-50 rounded-lg mb-2 relative overflow-hidden">
-                      <img src={product.previewUrl} alt={product.predictedName} className="w-full h-full object-contain p-1" />
-                      {product.catalogImageUrl && (
-                        <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1.5 py-0.5 rounded">
-                          {product.tempImageId === product.catalogImageUrl ? 'Catalog' : 'AI Enhanced'}
-                        </span>
-                      )}
-                    </div>
-
-                    <p className={`text-sm font-semibold line-clamp-2 min-h-[2.5rem] ${!product.predictedName ? 'text-red-500' : 'text-black'}`}>
-                      {product.predictedName || "Tap to add name"}
-                    </p>
-                    <p className="text-xs text-gray-500 mb-1">{product.predictedCategory}</p>
-                    <div className="flex items-center justify-between mt-auto pt-1">
-                      <p className={`text-sm font-bold ${parseFloat(product.predictedPrice) <= 0 ? 'text-red-500' : 'text-black'}`}>
-                        ₹{product.predictedPrice || "0"} / {product.predictedUnit.replace('per_', '')}
-                      </p>
-                      {product.aiConfidence === 'low' && product.predictedName && (
-                        <span className="text-[9px] font-medium text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Low confidence</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200">
-            <button
-              onClick={saveAllProducts}
-              disabled={isSaving}
-              className="w-full bg-purple-600 text-white font-bold py-3.5 rounded-full shadow-lg disabled:opacity-50"
-            >
-              {isSaving ? `Uploading...` : `Add ${scannedProducts.length} Products`}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* GALLERY GRID VIEW */}
-      {view === 'GALLERY_GRID' && (
-        <div className="flex-1 flex flex-col bg-gray-50">
-          <div className="p-4 bg-white border-b">
-            <h2 className="text-lg font-semibold text-black mb-1">Pick the best photo</h2>
-            <p className="text-sm text-gray-500">Select original or clean background. Tap to edit details.</p>
-          </div>
-
-          <div className="flex-1 overflow-y-auto space-y-3 pb-24 px-4">
-            {galleryProducts.map((product) => (
-              <div key={product.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-3 relative">
-                <div className="flex justify-between items-center mb-2">
-                   <button className="text-xs font-semibold text-purple-600 flex items-center">
-                     <svg className="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                     </svg>
-                     Crop
-                   </button>
-                   <div className="flex space-x-1.5">
-                     <button onClick={() => setEditingProduct(product as any)} className="text-xs border border-gray-300 px-2.5 py-0.5 rounded-lg">Edit</button>
-                     <button onClick={() => setGalleryProducts(prev => prev.filter(p => p.id !== product.id))} className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center">
-                       <svg className="w-3 h-3 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                       </svg>
-                     </button>
-                   </div>
-                </div>
-
-                <div className="flex gap-2 mb-2">
-                   <div onClick={() => setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, selectedSide: 'Original'} : p))} className={`flex-1 rounded-lg border-2 overflow-hidden cursor-pointer ${product.selectedSide === 'Original' ? 'border-purple-600' : 'border-gray-200'}`}>
-                     <img src={product.localUrl} className="w-full aspect-square object-cover" />
-                     <p className="text-center text-[10px] py-1 bg-gray-50 border-t border-gray-100">My photo</p>
-                   </div>
-                   <div onClick={() => product.bgRemovedUrl && setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, selectedSide: 'BackgroundRemoved'} : p))} className={`flex-1 rounded-lg border-2 overflow-hidden cursor-pointer ${product.selectedSide === 'BackgroundRemoved' ? 'border-purple-600' : 'border-gray-200'}`}>
-                     {product.bgRemovedUrl ? (
-                       <img src={getImageUrl(product.bgRemovedUrl)} className="w-full aspect-square object-cover bg-gray-50" />
-                     ) : (
-                       <div className="w-full aspect-square bg-gray-100 flex items-center justify-center text-xs text-gray-400">No Clean BG</div>
-                     )}
-                     <p className="text-center text-[10px] py-1 bg-gray-50 border-t border-gray-100">Clean BG</p>
-                   </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-gray-500">More photos ({product.extraFiles.length}/3)</span>
-                  <div className="flex gap-1.5">
-                    {product.extraFiles.map((f: File, i: number) => (
-                      <div key={i} className="relative w-7 h-7 rounded-lg overflow-hidden">
-                        <img src={URL.createObjectURL(f)} className="w-full h-full object-cover" />
-                        <button onClick={() => setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, extraFiles: p.extraFiles.filter((_: File, idx: number) => idx !== i)} : p))} className="absolute top-0 right-0 bg-black/60 text-white rounded-full p-[2px]">
-                           <svg className="w-2 h-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12"></path></svg>
-                        </button>
-                      </div>
-                    ))}
-                    {product.extraFiles.length < 3 && (
-                      <label className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center cursor-pointer">
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => {
-                          if (e.target.files && e.target.files[0]) {
-                            const f = e.target.files[0];
-                            setGalleryProducts(prev => prev.map(p => p.id === product.id ? {...p, extraFiles: [...p.extraFiles, f]} : p));
-                          }
-                        }} />
-                        <svg className="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4"></path></svg>
-                      </label>
-                    )}
-                  </div>
-                </div>
-
-                <p className="text-sm font-semibold text-black mt-2 truncate">{product.predictedName || "Tap Edit to add name"}</p>
-                <p className="text-xs text-gray-500">{product.predictedCategory} • ₹{product.predictedPrice}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="fixed bottom-0 left-0 right-0 p-4 bg-white border-t border-gray-200">
-            <button
-              onClick={saveAllProducts}
-              disabled={isSaving}
-              className="w-full bg-purple-600 text-white font-bold py-3.5 rounded-full shadow-lg disabled:opacity-50"
-            >
-              {isSaving ? `Uploading...` : `Add ${galleryProducts.length} Products`}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* EDIT MODAL */}
-      {editingProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-bold text-black mb-4">Edit Product</h2>
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-gray-500 mb-1 block">Product Name</label>
-                <div className="flex space-x-2">
-                  <input
-                    value={editingProduct.predictedName}
-                    onChange={e => setEditingProduct({...editingProduct, predictedName: e.target.value})}
-                    className="flex-1 bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm outline-none"
-                    placeholder="Name"
-                  />
-                  <button onClick={startVoiceInput} className="bg-purple-600 text-white p-3 rounded-lg">
-                    <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
-                      <path fillRule="evenodd" d="M7 4a3 3 0 016 0v4a3 3 0 11-6 0V4zm4 10.93A7.001 7.001 0 0017 8a1 1 0 10-2 0A5 5 0 015 8a1 1 0 00-2 0 7.001 7.001 0 006 6.93V17H6a1 1 0 100 2h8a1 1 0 100-2h-3v-2.07z" clipRule="evenodd" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-gray-500 mb-1 block">Price (₹)</label>
-                <input
-                  type="number"
-                  value={editingProduct.predictedPrice}
-                  onChange={e => setEditingProduct({...editingProduct, predictedPrice: e.target.value})}
-                  className="w-full bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm outline-none"
-                />
-              </div>
-
-              <div className="flex space-x-2">
-                 <div className="flex-1">
-                   <label className="text-xs font-bold text-gray-500 mb-1 block">Unit</label>
-                   <select
-                     value={editingProduct.predictedUnit}
-                     onChange={e => setEditingProduct({...editingProduct, predictedUnit: e.target.value})}
-                     className="w-full bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm outline-none"
-                   >
-                     <option value="per_kg">Per Kg</option>
-                     <option value="per_100g">Per 100g</option>
-                     <option value="per_piece">Per Piece</option>
-                   </select>
-                 </div>
-                 <div className="flex-1">
-                   <label className="text-xs font-bold text-gray-500 mb-1 block">Category</label>
-                   <select
-                     value={editingProduct.predictedCategory}
-                     onChange={e => setEditingProduct({...editingProduct, predictedCategory: e.target.value})}
-                     className="w-full bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm outline-none"
-                   >
-                     {["Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others"].map(c => (
-                       <option key={c} value={c}>{c}</option>
-                     ))}
-                   </select>
-                 </div>
-              </div>
-            </div>
-
-            <div className="flex space-x-3 mt-6">
-              <button
-                onClick={() => setEditingProduct(null)}
-                className="flex-1 py-3 border border-gray-300 rounded-lg font-bold text-gray-600"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  if (view === 'GALLERY_GRID') {
-                    setGalleryProducts(prev => prev.map(p => p.id === editingProduct.id ? { ...p, predictedName: editingProduct.predictedName, predictedPrice: editingProduct.predictedPrice, predictedCategory: editingProduct.predictedCategory, predictedUnit: editingProduct.predictedUnit } : p));
-                  } else {
-                    setScannedProducts(prev => prev.map(p => p.id === editingProduct.id ? editingProduct : p));
-                  }
-                  setEditingProduct(null);
-                }}
-                className="flex-1 py-3 bg-purple-600 text-white rounded-lg font-bold"
-              >
-                Save
-              </button>
+      {showExit && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowExit(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 text-gray-900" onClick={e => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">Discard these products?</h2>
+            <p className="mt-2 text-sm text-gray-600">Photos and products you have not added yet will be lost.</p>
+            <div className="mt-5 flex gap-3">
+              <button onClick={() => setShowExit(false)} className="h-12 flex-1 rounded-xl border border-gray-300 font-bold text-gray-600">No</button>
+              <button onClick={() => { setShowExit(false); router.back(); }} className="h-12 flex-1 rounded-xl bg-purple-600 font-bold text-white">Yes</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* QUALITY TIP MODAL */}
-      {showQualityTip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setShowQualityTip(false)}>
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center" onClick={e => e.stopPropagation()}>
-            <div className="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-gray-900 mb-2">💡 Photo Tip</h3>
-            <p className="text-gray-600 mb-6 whitespace-pre-line">{qualityTipMessage}</p>
-            <button
-              onClick={() => setShowQualityTip(false)}
-              className="w-full bg-purple-600 text-white py-3 rounded-lg font-bold"
-            >
-              Got it, I'll Retake
-            </button>
-          </div>
+      {toast && (
+        <div className="pointer-events-none fixed inset-x-0 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[60] flex justify-center px-4">
+          <p className="max-w-md rounded-full bg-gray-900/95 px-4 py-2 text-center text-sm font-medium text-white shadow-lg">{toast}</p>
         </div>
       )}
 
-      {/* CSS Animations */}
       <style jsx global>{`
-        @keyframes flash {
-          0% { opacity: 1; }
-          50% { opacity: 0.5; }
-          100% { opacity: 0; }
-        }
-        @keyframes slide-down {
-          from { opacity: 0; transform: translateX(-50%) translateY(-20px); }
-          to { opacity: 1; transform: translateX(-50%) translateY(0); }
-        }
-        .animate-slide-down { animation: slide-down 0.3s ease-out; }
-        .animate-flash { animation: flash 0.2s ease-out; }
-        .animate-pulse { animation: pulse 1s ease-in-out infinite; }
-        @keyframes pulse {
-          0%, 100% { transform: scale(1); opacity: 0.5; }
-          50% { transform: scale(1.2); opacity: 0.8; }
-        }
-        .scrollbar-hide::-webkit-scrollbar { display: none; }
-        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes avflash { from { opacity: 0.8; } to { opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { .animate-spin { animation-duration: 2s; } }
       `}</style>
+    </div>
+  );
+}
+
+// ───────────────────────── Bottom bar of both verification grids ─────────────────────────
+function SaveBar({
+  count, missingCount, disabled, saving, saved, onSave,
+}: { count: number; missingCount: number; disabled: boolean; saving: boolean; saved: number; onSave: () => void }) {
+  return (
+    <div className="shrink-0 border-t border-gray-200 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+      <div className="mx-auto w-full max-w-md">
+        {missingCount > 0 && (
+          <p className="mb-2 text-sm text-red-500">
+            {missingCount === 1 ? "1 product needs attention. Tap it to edit." : `${missingCount} products need attention. Tap each to edit.`}
+          </p>
+        )}
+        <button
+          onClick={onSave}
+          disabled={disabled}
+          className="flex h-12 w-full items-center justify-center gap-3 rounded-full bg-purple-600 font-semibold text-white shadow-lg disabled:opacity-50"
+        >
+          {saving ? (
+            <>
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-white border-t-transparent" />
+              Uploading {saved} / {count}
+            </>
+          ) : (
+            `Add ${count} product${count === 1 ? "" : "s"}`
+          )}
+        </button>
+      </div>
     </div>
   );
 }
