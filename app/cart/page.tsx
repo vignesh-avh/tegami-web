@@ -11,6 +11,8 @@ import { MultiShopRouteResponse, CartItem } from "../../lib/types";
 import { getCart, getPickups, increaseQuantity, decreaseQuantity, removeItem, clearCart, addPickups, savePickups, saveCart } from "../../lib/cart";
 import { calculateDistance, decodePolyline, GpsKalmanFilter } from "../../lib/utils";
 import BottomNav from "../../components/BottomNav";
+import { CustomerNotificationBell } from "../../components/CustomerNotificationBell";
+import { useNotifications } from "@/lib/NotificationContext";
 
 if (typeof window !== "undefined") {
   setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
@@ -36,7 +38,7 @@ const C = {
   secondary10: "rgba(3,218,197,0.1)",
 };
 
-export default function CartScreen() {
+function CartScreenContent() {
   const router = useRouter();
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [activePickups, setActivePickups] = useState<CartItem[]>([]);
@@ -68,6 +70,7 @@ export default function CartScreen() {
   const [isPipMode, setIsPipMode] = useState(false);
 
   const userId = getUserIdFromToken();
+  const { initializePushNotifications } = useNotifications();
 
   useEffect(() => {
     if (!userId) {
@@ -85,10 +88,17 @@ export default function CartScreen() {
     const savedStates = localStorage.getItem(`av_geofence_${userId}`);
     if (savedStates) setPickupEnableStates(JSON.parse(savedStates));
   }, [userId, router]);
- 
+
+  // Initialize push notifications for customer
+  useEffect(() => {
+    if (userId) {
+      initializePushNotifications();
+    }
+  }, [userId, initializePushNotifications]);
+
   const fetchShopDetailsForCart = async (currentCart: CartItem[], currentPickups: CartItem[]) => {
     const allShopIds = Array.from(new Set([...currentCart, ...currentPickups].map(i => i.shop_id)));
-    
+
     const missingShopIds = allShopIds.filter(shopId => {
       const item = currentCart.find(i => i.shop_id === shopId) || currentPickups.find(i => i.shop_id === shopId);
       return item && (item.shop_lat === undefined || item.shop_lng === undefined);
@@ -137,7 +147,7 @@ export default function CartScreen() {
       if (res.active_pickups.length === 0 && localPickups.length > 0) return;
 
       const activeShopIds = res.active_pickups.flatMap((o: any) => o.shop_locations?.map((s: any) => s.shop_id) || []).filter(Boolean);
-      
+
       if (userLoc && activeShopIds.length > 0) {
         fetchMultiShopRoute(userLoc.lat, userLoc.lng, activeShopIds);
       }
@@ -334,7 +344,7 @@ export default function CartScreen() {
     setShowMap(true);
   };
 
-  const handleCheckout = async () => {    
+  const handleCheckout = async () => {
     if (!userId || cartItems.length === 0) return;
     setIsCheckingOut(true);
 
@@ -371,7 +381,7 @@ export default function CartScreen() {
 
       setTimeout(() => {
         fetchBackend();
-      }, 4000); 
+      }, 4000);
     } else {
       alert(`Checkout Failed: ${res.error || "Unknown error"}`);
     }
@@ -456,15 +466,19 @@ export default function CartScreen() {
       style={{ fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" }}
     >
       <div className="sticky top-0 z-50 bg-[#F5F5F5] border-b border-gray-200 lg:border-none">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 pb-2">
-          <h1 className="text-[22px] lg:text-[28px] font-bold text-[#121212] leading-[28px] tracking-normal">
-            Shopping Cart
-          </h1>
-          <p className="text-[12px] lg:text-[14px] text-[#49454F] leading-[16px] pb-1">
-            {totalItemsCount > 0
-              ? `${totalItemsCount} ${totalItemsCount === 1 ? "item" : "items"} in your cart`
-              : "Review your selected items"}
-          </p>
+        <div className="max-w-7xl mx-auto px-4 md:px-8 pt-4 pb-2 flex justify-between items-center">
+          <div>
+            <h1 className="text-[22px] lg:text-[28px] font-bold text-[#121212] leading-[28px] tracking-normal">
+              Shopping Cart
+            </h1>
+            <p className="text-[12px] lg:text-[14px] text-[#49454F] leading-[16px] pb-1">
+              {totalItemsCount > 0
+                ? `${totalItemsCount} ${totalItemsCount === 1 ? "item" : "items"} in your cart`
+                : "Review your selected items"}
+            </p>
+          </div>
+          {/* NOTIFICATION BELL */}
+          <CustomerNotificationBell customerId={userId || ""} />
         </div>
       </div>
 
@@ -490,7 +504,7 @@ export default function CartScreen() {
         </div>
       ) : (
         <div className="max-w-7xl mx-auto px-4 md:px-8 pt-2 lg:pt-6 flex flex-col lg:flex-row lg:gap-10">
-          
+
           {/* MAIN CONTENT COLUMN (Left side on desktop) */}
           <div className="flex-1 min-w-0">
             {Object.keys(groupedPickups).length > 0 && (
@@ -1054,16 +1068,22 @@ export default function CartScreen() {
       )}
 
       {showMap && (
-        <MapWidget 
-          encodedData={mapData} 
-          isPipMode={isPipMode} 
-          setIsPipMode={setIsPipMode} 
-          onClose={() => setShowMap(false)} 
+        <MapWidget
+          encodedData={mapData}
+          isPipMode={isPipMode}
+          setIsPipMode={setIsPipMode}
+          onClose={() => setShowMap(false)}
         />
       )}
 
       <BottomNav />
     </div>
+  );
+}
+
+export default function CartScreen() {
+  return (
+    <CartScreenContent />
   );
 }
 
@@ -1304,7 +1324,7 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
 
   return (
     <div className={`bg-white flex flex-col transition-all duration-300 ${isPipMode ? 'fixed bottom-20 right-4 w-[140px] h-[200px] rounded-2xl shadow-2xl border-2 border-gray-200 overflow-hidden z-[999]' : 'fixed inset-0 z-[1000]'}`}>
-      
+
       {!isPipMode && (
         <div className="bg-avPrimary text-white p-4 flex items-center shadow-md z-10">
           <button onClick={() => setShowClosePrompt(true)} className="p-2 -ml-2">
@@ -1319,16 +1339,16 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
 
       <div className="relative flex-1 w-full h-full">
         <div ref={mapContainerRef} className="w-full h-full" />
-        
+
         {isPipMode && (
           <div className="absolute top-1 w-full flex justify-between px-1 z-50">
-            <button 
+            <button
               onClick={() => setIsPipMode(false)}
               className="w-6 h-6 bg-black/60 rounded-full flex items-center justify-center text-white"
             >
               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path></svg>
             </button>
-            <button 
+            <button
               onClick={() => setShowClosePrompt(true)}
               className="w-6 h-6 bg-black/60 rounded-full flex items-center justify-center text-white"
             >

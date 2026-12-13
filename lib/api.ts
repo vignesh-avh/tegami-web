@@ -5,7 +5,8 @@ import {
   CoverUploadUrlResponse, ShopAnalytics, OwnerReviewsResponse, OwnerReview, VerificationTier,
   PopularProduct, RecommendedProduct,
   RatingSummary, ReviewsResponse,
-  ReviewCreate
+  ReviewCreate,
+  TableQR, TableQRListResponse, TableQRCreateRequest, TableQRUpdateRequest
 } from "./types";
 
 // Quality Check Types
@@ -18,7 +19,19 @@ export interface QualityCheckResponse {
   recommendation: string;
 }
 
-const BASE_URL = "https://api.avapp.in/";
+export const BASE_URL = "https://api.avapp.in/";
+
+export const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string>),
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
+  return res;
+};
 
 export const getToken = () => {
   if (typeof window !== "undefined") return localStorage.getItem("av_access_token");
@@ -70,18 +83,6 @@ export const getUserRoleFromToken = () => {
     const payload = JSON.parse(atob(token.split(".")[1]));
     return payload.role;
   } catch { return null; }
-};
-
-const apiFetch = async (endpoint: string, options: RequestInit = {}) => {
-  const token = getToken();
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...(options.headers as Record<string, string>),
-  };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-
-  const res = await fetch(`${BASE_URL}${endpoint}`, { ...options, headers });
-  return res; 
 };
 
 export const loginUser = async (data: LoginRequest) => {
@@ -699,5 +700,38 @@ export const createReview = async (shopId: string, review: ReviewCreate): Promis
     return { success: false, detail: typeof raw === "string" ? raw : JSON.stringify(raw) } as CreateReviewError;
   }
   return data;
+};
+
+// --- TABLE QR ENDPOINTS ---
+
+export const fetchTableQRs = async (shopId: string): Promise<TableQRListResponse | null> => {
+  const res = await apiFetch(`shop/${shopId}/table-qrs`);
+  if (res.ok) return res.json();
+  return null;
+};
+
+export const createTableQR = async (shopId: string, data: TableQRCreateRequest): Promise<TableQR | null> => {
+  const res = await apiFetch(`shop/${shopId}/table-qrs`, {
+    method: "POST",
+    body: JSON.stringify(data)
+  });
+  if (res.ok) return res.json();
+  return null;
+};
+
+export const updateTableQR = async (shopId: string, qrId: string, data: TableQRUpdateRequest): Promise<TableQR | null> => {
+  const res = await apiFetch(`shop/${shopId}/table-qrs/${qrId}`, {
+    method: "PUT",
+    body: JSON.stringify(data)
+  });
+  if (res.ok) return res.json();
+  return null;
+};
+
+export const deleteTableQR = async (shopId: string, qrId: string): Promise<boolean> => {
+  const res = await apiFetch(`shop/${shopId}/table-qrs/${qrId}`, {
+    method: "DELETE"
+  });
+  return res.ok;
 };
 

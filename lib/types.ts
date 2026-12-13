@@ -258,6 +258,7 @@ export interface CartItem {
   shop_lng?: number;
   shop_pickups?: number;
   shop_reports?: number;
+  table_number?: number;  // NEW: Table QR code identifier
 }
 
 export interface CheckoutRequest {
@@ -741,4 +742,33 @@ export interface GalleryScannedProduct {
   needsCrop: boolean;
   extraFiles: File[];
   extraS3Urls: string[];
+}
+
+// Table QR Types
+export interface TableQR {
+  id: string;
+  shop_id: string;
+  label: string;
+  table_number: number;
+  color: string;
+  is_active: boolean;
+  qr_url: string;
+  target_url: string;
+  created_at: string;
+  scan_count: number;
+}
+
+export interface TableQRListResponse {
+  tables: TableQR[];
+  total: number;
+}
+
+export interface TableQRCreateRequest {
+  label: string;
+  table_number: number;
+}
+
+export interface TableQRUpdateRequest {
+  label?: string;
+  is_active?: boolean;
 }

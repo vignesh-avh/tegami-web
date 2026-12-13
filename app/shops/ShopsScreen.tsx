@@ -6,6 +6,9 @@ import Link from "next/link";
 import { getNearbyShops, searchShops } from "../../lib/api";
 import { Shop } from "../../lib/types";
 import BottomNav from "../../components/BottomNav";
+import { CustomerNotificationBell } from "../../components/CustomerNotificationBell";
+import { getUserIdFromToken } from "../../lib/api";
+import { useNotifications } from "@/lib/NotificationContext";
 
 // --- ICONS (SVG Paths matching Material Icons) ---
 const Icons = {
@@ -51,6 +54,7 @@ const FALLBACK_LOCATION = { lat: 17.3850, lng: 78.4867 };
 
 export default function ShopsScreen() {
   const router = useRouter();
+  const { initializePushNotifications } = useNotifications();
 
   const [query, setQuery] = useState("");
   const [shops, setShops] = useState<Shop[]>([]);
@@ -63,6 +67,14 @@ export default function ShopsScreen() {
   const [location, setLocation] = useState<{lat: number, lng: number} | null>(null);
 
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Initialize push notifications for customer
+  useEffect(() => {
+    const userId = getUserIdFromToken();
+    if (userId) {
+      initializePushNotifications();
+    }
+  }, [initializePushNotifications]);
 
   // 1. Dynamic Placeholder Animation
   useEffect(() => {
@@ -165,8 +177,14 @@ export default function ShopsScreen() {
 
         {/* HEADER SECTION */}
         <div className="px-4 md:px-0 pt-4 pb-2 bg-[#F5F5F5]">
-          <h1 className="text-[22px] font-bold text-[#121212] leading-[28px]">Explore Market</h1>
-          <p className="text-[12px] text-[#757575] mb-3">Find shops and products around you.</p>
+          <div className="flex justify-between items-start">
+            <div>
+              <h1 className="text-[22px] font-bold text-[#121212] leading-[28px]">Explore Market</h1>
+              <p className="text-[12px] text-[#757575] mb-3">Find shops and products around you.</p>
+            </div>
+            {/* NOTIFICATION BELL */}
+            <CustomerNotificationBell customerId={getUserIdFromToken() || ""} />
+          </div>
 
           {/* SEARCH BAR */}
           <div

@@ -16,6 +16,7 @@
     "@react-oauth/google": "^0.13.5",
     "@tailwindcss/postcss": "^4.3.5",
     "@vinext/cloudflare": "^1.4.0",
+    "firebase": "^13.5.0",
     "maplibre-gl": "^6.19.0",
     "next": "16.4.6",
     "postcss": "^8.5.33",

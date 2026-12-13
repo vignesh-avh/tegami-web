@@ -76,6 +76,8 @@ export const metadata: Metadata = {
 };
 
 import { GoogleOAuthProvider } from "@react-oauth/google";
+import { NotificationProvider } from "@/lib/NotificationContext";
+import { NotificationToastContainer } from "@/components/NotificationToast";
 
 export default function RootLayout({
   children,
@@ -89,10 +91,15 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://api.avapp.in" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* Preload notification sounds */}
+        <link rel="preload" href="/sounds/av_loud_order_bell.mp3" as="audio" type="audio/mpeg" />
       </head>
       <body className={`${inter.variable} font-inter antialiased bg-[#F5F5F5]`}>
         <GoogleOAuthProvider clientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""}>
-          {children}
+          <NotificationProvider>
+            {children}
+            <NotificationToastContainer />
+          </NotificationProvider>
         </GoogleOAuthProvider>
       </body>
     </html>

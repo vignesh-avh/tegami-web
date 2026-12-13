@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   recordShopView,
   askAvailability,
@@ -21,7 +21,11 @@ type ShopReviewsResponse = ReviewsResponse;
 
 export default function ShopDetailsClient({ initialShop, shopId }: { initialShop: ShopDetails, shopId: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const userId = getUserIdFromToken();
+
+  // Capture table number from URL query parameter
+  const [tableNumber, setTableNumber] = useState<number | null>(null);
 
   const [shop, setShop] = useState<ShopDetails>(initialShop);
   const [searchQuery, setSearchQuery] = useState("");
@@ -147,6 +151,33 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
     fetchPopularProducts();
     fetchRecommendedProducts();
   }, [shopId]);
+
+  // Capture table number from URL query parameter
+  useEffect(() => {
+    if (!searchParams) return;
+    const tableParam = searchParams.get("table");
+    if (tableParam) {
+      const tableNum = parseInt(tableParam, 10);
+      if (!isNaN(tableNum) && tableNum >= 1) {
+        setTableNumber(tableNum);
+        // Persist in localStorage so it survives navigation
+        if (typeof window !== "undefined") {
+          localStorage.setItem(`table_number_${shopId}`, tableParam);
+        }
+      }
+    } else {
+      // Check localStorage for previously saved table number
+      if (typeof window !== "undefined") {
+        const savedTable = localStorage.getItem(`table_number_${shopId}`);
+        if (savedTable) {
+          const tableNum = parseInt(savedTable, 10);
+          if (!isNaN(tableNum) && tableNum >= 1) {
+            setTableNumber(tableNum);
+          }
+        }
+      }
+    }
+  }, [searchParams, shopId]);
 
   const fetchReviews = async (page = 1) => {
     try {
@@ -496,6 +527,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       shop={shop}
       userId={userId}
       shopId={shopId}
+      tableNumber={tableNumber || undefined}
     />
   )}
   {isBrowsing && recommendedFiltered.length > 0 && (
@@ -506,6 +538,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       shop={shop}
       userId={userId}
       shopId={shopId}
+      tableNumber={tableNumber || undefined}
     />
   )}
 
@@ -552,7 +585,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
     <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3 md:gap-3 lg:grid-cols-4 xl:grid-cols-5">
       {filteredProducts.map((product) => (
         <div key={product.id} id={`product-${product.id}`}>
-          <ShopProductCard product={product} shop={shop} userId={userId} shopId={shopId} />
+          <ShopProductCard product={product} shop={shop} userId={userId} shopId={shopId} tableNumber={tableNumber || undefined} />
         </div>
       ))}
     </div>
@@ -1014,7 +1047,8 @@ function ProductCarousel({
   products,
   shop,
   userId,
-  shopId
+  shopId,
+  tableNumber
 }: {
   title: string;
   subtitle: string;
@@ -1022,6 +1056,7 @@ function ProductCarousel({
   shop: ShopDetails;
   userId: string | null;
   shopId: string;
+  tableNumber?: number;
 }) {
   const [scrollPos, setScrollPos] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1065,6 +1100,7 @@ function ProductCarousel({
                 shop={shop}
                 userId={userId}
                 shopId={shopId}
+                tableNumber={tableNumber}
               />
             </div>
           ))}
@@ -1098,12 +1134,14 @@ function ProductCarouselCard({
   product,
   shop,
   userId,
-  shopId
+  shopId,
+  tableNumber
 }: {
   product: PopularProduct | RecommendedProduct;
   shop: ShopDetails;
   userId: string | null;
   shopId: string;
+  tableNumber?: number;
 }) {
   const [showZoomedImage, setShowZoomedImage] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -1146,7 +1184,7 @@ function ProductCarouselCard({
       window.location.href = "/login";
       return;
     }
-    addItem(userId, (fullProduct ?? product) as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports);
+    addItem(userId, (fullProduct ?? product) as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports, tableNumber || undefined);
     alert(`${fullProduct?.name || product.product_name} added!`);
   };
 
@@ -1309,7 +1347,7 @@ function ProductCarouselCard({
 }
 
 // --- PRODUCT CARD COMPONENT (for main grid) ---
-function ShopProductCard({ product, shop, userId, shopId }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string }) {
+function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number }) {
   const router = useRouter();
   const daysSinceUpdate = getDaysSinceUpdate(product.last_updated);
   const isOutOfStock = !product.inStock;
@@ -1394,7 +1432,7 @@ function ShopProductCard({ product, shop, userId, shopId }: { product: Product, 
       return;
     }
     const pName = product.name || (product as any).product_name || "Item";
-    addItem(userId, product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports);
+    addItem(userId, product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports, tableNumber || undefined);
     alert(`${pName} added!`);
   };
 

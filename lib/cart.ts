@@ -18,21 +18,22 @@ export const saveCart = (userId: string, cart: CartItem[]) => {
 };
 
 export const addItem = (
-  userId: string, product: Product, shopId: string, shopName?: string, 
-  shopLat?: number, shopLng?: number, shopPickups?: number, shopReports?: number
+  userId: string, product: Product, shopId: string, shopName?: string,
+  shopLat?: number, shopLng?: number, shopPickups?: number, shopReports?: number,
+  tableNumber?: number
 ) => {
   const cart = getCart(userId);
-  
+
   // CRITICAL FIX: Fallback to _id or product_id if id is missing
   const pId = product.id || (product as any)._id || (product as any).product_id;
-  
+
   if (!pId) {
     console.error("Product ID is undefined. Cannot add to cart.", product);
     return;
   }
 
   const existing = cart.find(item => item.product_id === pId);
-  
+
   if (existing) {
     if (existing.quantity < MAX_QUANTITY) existing.quantity++;
   } else {
@@ -48,7 +49,8 @@ export const addItem = (
       shop_lat: shopLat,
       shop_lng: shopLng,
       shop_pickups: shopPickups,
-      shop_reports: shopReports
+      shop_reports: shopReports,
+      table_number: tableNumber
     });
   }
   saveCart(userId, cart);
