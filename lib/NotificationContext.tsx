@@ -204,21 +204,25 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       preloadNotificationSound();
 
       // Request permission and get FCM token
+      console.log("🔐 Requesting notification permission...");
       await requestPermissionsIfNeeded();
 
       // Check permission again after request
       if (Notification.permission !== "granted") {
-        console.warn("Notification permission not granted, skipping FCM setup");
+        console.warn("❌ Notification permission not granted, skipping FCM setup");
+        console.warn("👉 User must allow notifications in browser settings");
         // Still register SW for potential future permission grant
         await registerServiceWorker();
         setInitialized(true);
         return;
       }
 
+      console.log("✅ Notification permission granted");
+
       // Register service worker
       const registration = await registerServiceWorker();
       if (!registration) {
-        console.warn("Service worker registration failed, notifications may not work in background");
+        console.warn("❌ Service worker registration failed, notifications may not work in background");
       } else {
         console.log("✅ Service worker registered:", registration.scope);
       }

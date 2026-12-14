@@ -91,12 +91,34 @@ export async function requestNotificationPermission(): Promise<string | null> {
   // Get FCM token using Firebase Messaging
   // Only run in browser, with proper config
   try {
-    // Check if Firebase config exists
+    // Check if Firebase config exists - LOG ACTUAL VALUES for debugging
     const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
     const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+    const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+    const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+    const messagingSenderId = process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID;
+    const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
 
-    if (!apiKey || apiKey === "your_firebase_api_key" || !vapidKey || vapidKey === "YOUR_VAPID_KEY_FROM_FIREBASE_CONSOLE") {
-      console.warn("Firebase config not complete - skipping FCM token registration. Add VAPID key to .env.local");
+    console.log("🔥 FCM token request - Firebase config check:", {
+      apiKey: apiKey ? "SET" : "MISSING",
+      vapidKey: vapidKey ? "SET" : "MISSING",
+      authDomain: authDomain ? "SET" : "MISSING",
+      projectId: projectId ? "SET" : "MISSING",
+      messagingSenderId: messagingSenderId ? "SET" : "MISSING",
+      appId: appId ? "SET" : "MISSING",
+    });
+
+    const missing: string[] = [];
+    if (!apiKey || apiKey === "your_firebase_api_key") missing.push("NEXT_PUBLIC_FIREBASE_API_KEY");
+    if (!vapidKey || vapidKey === "YOUR_VAPID_KEY_FROM_FIREBASE_CONSOLE") missing.push("NEXT_PUBLIC_FIREBASE_VAPID_KEY");
+    if (!authDomain) missing.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
+    if (!projectId) missing.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
+    if (!messagingSenderId) missing.push("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID");
+    if (!appId) missing.push("NEXT_PUBLIC_FIREBASE_APP_ID");
+
+    if (missing.length > 0) {
+      console.error("❌ FIREBASE CONFIG INCOMPLETE for FCM token - Missing env vars:", missing.join(", "));
+      console.error("👉 SET THESE IN YOUR DEPLOYMENT PLATFORM (Vercel/Netlify/AWS) ENVIRONMENT VARIABLES");
       return null;
     }
 
@@ -109,11 +131,11 @@ export async function requestNotificationPermission(): Promise<string | null> {
     if (!app) {
       app = initializeApp({
         apiKey: apiKey,
-        authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-        projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+        authDomain: authDomain,
+        projectId: projectId,
         storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-        messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-        appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+        messagingSenderId: messagingSenderId,
+        appId: appId,
       });
     }
 
@@ -128,6 +150,7 @@ export async function requestNotificationPermission(): Promise<string | null> {
 
     if (token) {
       await registerFcmToken(token);
+      console.log("✅ FCM token obtained and registered");
       return token;
     }
     return null;
@@ -356,26 +379,52 @@ async function getOrInitializeFirebaseApp() {
 export async function setupForegroundMessageHandler(onMessage: (payload: NotificationPayload) => void) {
   if (typeof window === "undefined") return;
 
-  // Check if Firebase config exists
+  // Check if Firebase config exists - LOG ACTUAL VALUES for debugging
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
   const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+  const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const messagingSenderId = process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID;
+  const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
 
-  if (!apiKey || apiKey === "your_firebase_api_key" || !vapidKey || vapidKey === "YOUR_VAPID_KEY_FROM_FIREBASE_CONSOLE") {
-    console.warn("Firebase config not complete - skipping foreground message handler. Add VAPID key to .env.local");
+  console.log("🔥 Firebase config check:", {
+    apiKey: apiKey ? "SET" : "MISSING",
+    vapidKey: vapidKey ? "SET" : "MISSING",
+    authDomain: authDomain ? "SET" : "MISSING",
+    projectId: projectId ? "SET" : "MISSING",
+    messagingSenderId: messagingSenderId ? "SET" : "MISSING",
+    appId: appId ? "SET" : "MISSING",
+  });
+
+  const missing: string[] = [];
+  if (!apiKey || apiKey === "your_firebase_api_key") missing.push("NEXT_PUBLIC_FIREBASE_API_KEY");
+  if (!vapidKey || vapidKey === "YOUR_VAPID_KEY_FROM_FIREBASE_CONSOLE") missing.push("NEXT_PUBLIC_FIREBASE_VAPID_KEY");
+  if (!authDomain) missing.push("NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN");
+  if (!projectId) missing.push("NEXT_PUBLIC_FIREBASE_PROJECT_ID");
+  if (!messagingSenderId) missing.push("NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID");
+  if (!appId) missing.push("NEXT_PUBLIC_FIREBASE_APP_ID");
+
+  if (missing.length > 0) {
+    console.error("❌ FIREBASE CONFIG INCOMPLETE - Missing env vars:", missing.join(", "));
+    console.error("👉 SET THESE IN YOUR DEPLOYMENT PLATFORM (Vercel/Netlify/AWS) ENVIRONMENT VARIABLES");
     return;
   }
 
   try {
     const { getMessaging, onMessage: fcmOnMessage, isSupported } = await import("firebase/messaging");
     const supported = await isSupported();
-    if (!supported) return;
+    if (!supported) {
+      console.warn("⚠️ Firebase Messaging not supported in this browser");
+      return;
+    }
 
     // Get or initialize Firebase app
     const app = await getOrInitializeFirebaseApp();
     const messaging = getMessaging(app);
+    console.log("✅ Firebase messaging initialized successfully");
 
     return fcmOnMessage(messaging, (payload: any) => {
-      console.log("Foreground message received:", payload);
+      console.log("🔔 Foreground message received:", payload);
       // Convert Firebase MessagePayload to our NotificationPayload
       const notificationPayload: NotificationPayload = {
         type: payload.data?.type || "",
