@@ -22,15 +22,18 @@ messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message:', payload);
 
   const notificationTitle = payload.notification?.title || payload.data?.title || 'New Notification';
+  const isHighPriority = payload.data?.priority === 'high' || payload.data?.sound === 'loud_shop_bell';
   const notificationOptions = {
     body: payload.notification?.body || payload.data?.body || '',
-    icon: '/icon-192.png',
-    badge: '/badge-72.png',
+    icon: '/icon-192.svg',
+    badge: '/badge-72.svg',
     data: payload.data,
     tag: payload.data?.product_id || payload.data?.shop_id || 'default',
-    requireInteraction: payload.data?.priority === 'high',
+    requireInteraction: isHighPriority,
     actions: [],
-    vibrate: payload.data?.priority === 'high' ? [0, 500, 200, 500, 200, 500] : [200, 100, 200],
+    vibrate: isHighPriority ? [0, 500, 200, 500, 200, 500] : [200, 100, 200],
+    // Silent sound - we'll play custom sound via client
+    silent: true,
   };
 
   // Add action buttons for availability requests
@@ -42,10 +45,9 @@ messaging.onBackgroundMessage((payload) => {
     notificationOptions.requireInteraction = true;
   }
 
-  // Play sound for high priority
-  if (payload.data?.priority === 'high' || payload.data?.sound === 'loud_shop_bell') {
-    // Sound will be played by the notification itself if supported
-    notificationOptions.sound = 'default'; // Browser default sound
+  // For high priority, we still need requireInteraction
+  if (isHighPriority) {
+    notificationOptions.requireInteraction = true;
   }
 
   self.registration.showNotification(notificationTitle, notificationOptions);
@@ -96,6 +98,25 @@ self.addEventListener('notificationclick', (event) => {
       }
     })
   );
+});
+
+// Handle push event (for data-only messages)
+self.addEventListener('push', (event) => {
+  console.log('[firebase-messaging-sw.js] Push event received:', event);
+
+  if (event.data) {
+    const payload = event.data.json();
+    console.log('[firebase-messaging-sw.js] Push payload:', payload);
+
+    // Let the Firebase messaging handler process it
+    // This is handled by messaging.onBackgroundMessage above
+  }
+});
+
+// Handle push subscription change
+self.addEventListener('pushsubscriptionchange', (event) => {
+  console.log('[firebase-messaging-sw.js] Push subscription change:', event);
+  // Re-subscribe logic would go here if needed
 });
 
 // Handle notification close

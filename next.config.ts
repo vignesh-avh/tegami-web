@@ -29,6 +29,46 @@ const nextConfig: NextConfig = {
           { key: 'X-Robots-Tag', value: 'index, follow' },
         ],
       },
+      // Service Worker - no cache, must be fresh
+      {
+        source: '/firebase-messaging-sw.js',
+        headers: [
+          { key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+      // Manifest - cache for a day
+      {
+        source: '/manifest.json',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=86400' },
+          { key: 'Content-Type', value: 'application/manifest+json' },
+        ],
+      },
+      // Icons
+      {
+        source: '/icon-:size.svg',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'Content-Type', value: 'image/svg+xml' },
+        ],
+      },
+      {
+        source: '/badge-72.svg',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'Content-Type', value: 'image/svg+xml' },
+        ],
+      },
+      // Sound file - cache with correct MIME type
+      {
+        source: '/sounds/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+          { key: 'Content-Type', value: 'audio/mpeg' },
+          { key: 'Accept-Ranges', value: 'bytes' },
+        ],
+      },
       // Public SEO pages - PUBLIC caching + robots tag
       {
         source: '/product/:id*',

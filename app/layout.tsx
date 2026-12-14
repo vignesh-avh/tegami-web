@@ -91,6 +91,14 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://api.avapp.in" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* PWA Manifest */}
+        <link rel="manifest" href="/manifest.json" />
+        <meta name="theme-color" content="#6200EE" />
+        {/* Icons for PWA and notifications */}
+        <link rel="icon" href="/icon-192.svg" sizes="192x192" type="image/svg+xml" />
+        <link rel="icon" href="/icon-512.svg" sizes="512x512" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="/icon-192.svg" />
+        <link rel="mask-icon" href="/icon-192.svg" color="#6200EE" />
         {/* Preload notification sounds */}
         <link rel="preload" href="/sounds/av_loud_order_bell.mp3" as="audio" type="audio/mpeg" />
       </head>

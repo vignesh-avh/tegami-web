@@ -159,7 +159,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       await requestNotificationPermission();
 
       // Register service worker
-      await registerServiceWorker();
+      const registration = await registerServiceWorker();
+      if (!registration) {
+        console.warn("Service worker registration failed, notifications may not work in background");
+      }
 
       // Set up foreground message handler
       await setupForegroundMessageHandler((payload) => {
@@ -169,19 +172,20 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         console.log("🔊 Playing notification sound for:", payload.type);
         playNotificationSound(true);
 
-        // Update unread count
-        refreshOwnerUnreadCount();
+        // Update unread count - load full list to get correct count
+        loadOwnerNotifications();
 
         // Show browser notification if tab is not visible
         if (document.hidden && "Notification" in window && Notification.permission === "granted") {
           const isHighPriority = payload.priority === "high" || payload.data?.sound === "loud_shop_bell";
           const notification = new Notification(payload.title, {
             body: payload.body,
-            icon: "/icon-192.png",
-            badge: "/badge-72.png",
+            icon: "/icon-192.svg",
+            badge: "/badge-72.svg",
             data: payload.data,
             tag: payload.data?.product_id || payload.data?.shop_id || "default",
             requireInteraction: isHighPriority,
+            silent: true, // We play our own sound
           });
 
           notification.onclick = () => {
@@ -203,7 +207,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       console.error("Failed to initialize push notifications:", e);
     }
-  }, [initialized, refreshOwnerUnreadCount]);
+  }, [initialized, loadOwnerNotifications]);
 
   // Auto-refresh when tab becomes visible
   useEffect(() => {

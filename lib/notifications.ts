@@ -260,13 +260,35 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
 
   try {
-    const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+    // Check if already registered
+    const existingRegistration = await navigator.serviceWorker.getRegistration("/firebase-messaging-sw.js");
+    if (existingRegistration) {
+      console.log("Service Worker already registered:", existingRegistration.scope);
+      // Update to latest version
+      await existingRegistration.update();
+      return existingRegistration;
+    }
+
+    const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js", {
+      scope: "/"
+    });
     console.log("Service Worker registered:", registration.scope);
+
+    // Wait for service worker to be ready
+    await navigator.serviceWorker.ready;
+    console.log("Service Worker is ready");
+
     return registration;
   } catch (e) {
     console.error("Service Worker registration failed:", e);
     return null;
   }
+}
+
+// Check if service worker is controlling the page
+export function isServiceWorkerControlling(): boolean {
+  if (typeof window === "undefined") return false;
+  return navigator.serviceWorker.controller !== null;
 }
 
 // ============================================
@@ -323,6 +345,7 @@ export async function setupForegroundMessageHandler(onMessage: (payload: Notific
 // Cache audio element to avoid creating new ones each time
 let notificationAudio: HTMLAudioElement | null = null;
 let audioInitialized = false;
+let audioLoadPromise: Promise<void> | null = null;
 
 function getNotificationAudio(): HTMLAudioElement {
   if (!notificationAudio) {
@@ -330,7 +353,11 @@ function getNotificationAudio(): HTMLAudioElement {
     notificationAudio.volume = 1.0;
     notificationAudio.preload = "auto";
     // Preload the audio
-    notificationAudio.load();
+    audioLoadPromise = new Promise((resolve, reject) => {
+      notificationAudio!.addEventListener('canplaythrough', () => resolve(), { once: true });
+      notificationAudio!.addEventListener('error', (e) => reject(e), { once: true });
+      notificationAudio!.load();
+    });
     audioInitialized = true;
   }
   return notificationAudio;
@@ -342,28 +369,45 @@ export function playNotificationSound(isHighPriority: boolean = false) {
   try {
     const audio = getNotificationAudio();
 
-    // Reset to start in case it was played before
-    audio.currentTime = 0;
+    // Ensure audio is loaded
+    const playAudio = async () => {
+      if (audioLoadPromise) {
+        try {
+          await audioLoadPromise;
+        } catch (e) {
+          console.warn("Audio load failed, trying anyway:", e);
+        }
+      }
 
-    const playPromise = audio.play();
-    if (playPromise !== undefined) {
-      playPromise.then(() => {
+      // Reset to start in case it was played before
+      audio.currentTime = 0;
+
+      const playPromise = audio.play();
+      if (playPromise !== undefined) {
+        await playPromise;
         console.log("🔊 Notification sound played successfully", isHighPriority ? "(high priority)" : "");
-      }).catch(e => {
-        console.warn("Could not play notification sound (autoplay blocked):", e);
-        // Try to play on next user interaction
-        const playOnInteraction = () => {
-          audio.currentTime = 0;
-          audio.play().catch(e => console.warn("Still couldn't play sound:", e));
-          document.removeEventListener("click", playOnInteraction);
-          document.removeEventListener("keydown", playOnInteraction);
-          document.removeEventListener("touchstart", playOnInteraction);
-        };
-        document.addEventListener("click", playOnInteraction, { once: true, passive: true });
-        document.addEventListener("keydown", playOnInteraction, { once: true, passive: true });
-        document.addEventListener("touchstart", playOnInteraction, { once: true, passive: true });
-      });
-    }
+      }
+    };
+
+    playAudio().catch(e => {
+      console.warn("Could not play notification sound (autoplay blocked):", e);
+      // Try to play on next user interaction
+      const playOnInteraction = async () => {
+        audio.currentTime = 0;
+        try {
+          await audio.play();
+          console.log("🔊 Notification sound played on interaction");
+        } catch (e2) {
+          console.warn("Still couldn't play sound on interaction:", e2);
+        }
+        document.removeEventListener("click", playOnInteraction);
+        document.removeEventListener("keydown", playOnInteraction);
+        document.removeEventListener("touchstart", playOnInteraction);
+      };
+      document.addEventListener("click", playOnInteraction, { once: true, passive: true });
+      document.addEventListener("keydown", playOnInteraction, { once: true, passive: true });
+      document.addEventListener("touchstart", playOnInteraction, { once: true, passive: true });
+    });
   } catch (e) {
     console.warn("Notification sound error:", e);
   }
