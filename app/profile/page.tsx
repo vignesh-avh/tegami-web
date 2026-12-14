@@ -19,7 +19,9 @@ export default function ProfileDashboardPage() {
 
   useEffect(() => {
     if (!userId) {
-      router.push("/login");
+      // Preserve current URL for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     

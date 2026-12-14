@@ -103,21 +103,24 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   }, []);
   
 
-  // If customer arrived directly (shared link, QR or Google), nothing sits behind
-  // this page, so the phone's back button would leave the site. Put Home behind
-  // it so back always lands on Home. When the page was opened from inside the
-  // site (e.g. the shops list), the real previous page is kept instead.
+  // Ensure back button always goes to home screen (/) regardless of how user arrived
+  // This runs once on mount to set up proper history
   useEffect(() => {
-    if (window.history.state?.tegamiShop === true) return;
+    // Check if we already have our marker in history state
+    const hasHomeMarker = window.history.state?.tegamiHome === true;
+    const hasShopMarker = window.history.state?.tegamiShop === true;
 
-    const referrer = document.referrer;
-    const isInternal = window.history.state?.tegamiInternal === true ||
-                      (referrer && referrer.includes(window.location.hostname));
-
-    if (!isInternal) {
+    if (!hasHomeMarker && !hasShopMarker) {
+      // First visit to shop page - push home as the previous entry
+      window.history.replaceState({ tegamiHome: true }, "", "/");
+      window.history.pushState({ tegamiShop: true }, "", window.location.href);
+    } else if (hasShopMarker && !hasHomeMarker) {
+      // We're on shop page but no home marker - this can happen on direct navigation
+      // Replace current state to ensure home is behind
       window.history.replaceState({ tegamiHome: true }, "", "/");
       window.history.pushState({ tegamiShop: true }, "", window.location.href);
     }
+    // If both markers exist, history is already set up correctly
   }, []);
 
   useEffect(() => {
@@ -303,13 +306,9 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
     <div className="min-h-screen bg-[#F6F6F6] pb-20 font-sans">      {/* TOP BAR */}
       <div className="sticky top-0 z-50 bg-white shadow-sm px-2 py-1 flex items-center justify-between">        <button
           onClick={() => {
-            const referrer = document.referrer;
-            const cameFromOurSite = referrer.includes(window.location.hostname) && window.history.length > 1;
-            if (cameFromOurSite) {
-              router.back();
-            } else {
-              router.push("/");
-            }
+            // Always go to home screen when back button is pressed
+            // This matches the mobile back button behavior
+            router.push("/");
           }}
           className="p-2 text-black"
         >
@@ -1181,7 +1180,9 @@ function ProductCarouselCard({
 
   const handleAddToCart = () => {
     if (!userId) {
-      window.location.href = "/login";
+      // Preserve current URL with shopId and table parameter for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
       return;
     }
     addItem(userId, (fullProduct ?? product) as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports, tableNumber || undefined);
@@ -1190,7 +1191,9 @@ function ProductCarouselCard({
 
   const handleAskAvailability = async () => {
     if (!userId) {
-      window.location.href = "/login";
+      // Preserve current URL with shopId and table parameter for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
       return;
     }
     if (!canAsk) return;
@@ -1428,7 +1431,9 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
 
   const handleAddToCart = () => {
     if (!userId) {
-      router.push("/login");
+      // Preserve current URL with shopId and table parameter for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     const pName = product.name || (product as any).product_name || "Item";
@@ -1438,7 +1443,9 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
 
   const handleAskAvailability = async () => {
     if (!userId) {
-      router.push("/login");
+      // Preserve current URL with shopId and table parameter for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     if (!canAsk) return;

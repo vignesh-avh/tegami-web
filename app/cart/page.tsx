@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useRef, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState, useRef, useMemo, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import { setWorkerUrl } from "maplibre-gl";
@@ -40,6 +40,8 @@ const C = {
 
 function CartScreenContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl") || "";
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [activePickups, setActivePickups] = useState<CartItem[]>([]);
   const [backendActivePickups, setBackendActivePickups] = useState<any[]>([]);
@@ -74,7 +76,9 @@ function CartScreenContent() {
 
   useEffect(() => {
     if (!userId) {
-      router.push("/login");
+      // Preserve current URL for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
 
@@ -1083,7 +1087,9 @@ function CartScreenContent() {
 
 export default function CartScreen() {
   return (
-    <CartScreenContent />
+    <Suspense fallback={<div className="min-h-screen bg-[#F5F5F5]" />}>
+      <CartScreenContent />
+    </Suspense>
   );
 }
 

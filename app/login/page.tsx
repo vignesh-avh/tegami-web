@@ -10,6 +10,7 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isOwner = searchParams.get("role") === "owner";
+  const callbackUrl = searchParams.get("callbackUrl") || "";
 
   // Auth guard: redirect if already logged in
   useEffect(() => {
@@ -20,11 +21,16 @@ function LoginContent() {
         if (isOwner && payload.role === "owner") {
           router.replace("/owner");
         } else if (!isOwner && payload.role === "customer") {
-          router.replace("/");
+          // Redirect to callback URL if present, otherwise home
+          if (callbackUrl) {
+            router.replace(callbackUrl);
+          } else {
+            router.replace("/");
+          }
         }
       } catch {}
     }
-  }, [router, isOwner]);
+  }, [router, isOwner, callbackUrl]);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,7 +65,12 @@ function LoginContent() {
       if (isOwner) {
         router.replace("/owner");
       } else {
-        router.replace("/");
+        // Redirect to callback URL if present, otherwise home
+        if (callbackUrl) {
+          router.replace(callbackUrl);
+        } else {
+          router.replace("/");
+        }
       }
     } else {
       if (res.status === 400 || res.status === 401) setLoginError("Incorrect email or password. Please check your details and try again.");
@@ -194,7 +205,16 @@ function LoginContent() {
               const res = await googleAuth({ token: credentialResponse.credential });
               setIsGoogleLoading(false);
               if (res.success) {
-                router.replace(isOwner ? "/owner" : "/");
+                if (isOwner) {
+                  router.replace("/owner");
+                } else {
+                  // Redirect to callback URL if present, otherwise home
+                  if (callbackUrl) {
+                    router.replace(callbackUrl);
+                  } else {
+                    router.replace("/");
+                  }
+                }
               } else {
                 setLoginError("Google login failed. Please try again.");
               }

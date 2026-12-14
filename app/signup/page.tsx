@@ -10,6 +10,7 @@ function SignupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const role = searchParams.get("role") || "customer";
+  const callbackUrl = searchParams.get("callbackUrl") || "";
 
   // Auth guard: redirect if already logged in
   useEffect(() => {
@@ -20,11 +21,16 @@ function SignupContent() {
         if (role === "owner" && payload.role === "owner") {
           router.replace("/owner/onboarding");
         } else if (role === "customer" && payload.role === "customer") {
-          router.replace("/");
+          // Redirect to callback URL if present, otherwise home
+          if (callbackUrl) {
+            router.replace(callbackUrl);
+          } else {
+            router.replace("/");
+          }
         }
       } catch {}
     }
-  }, [router, role]);
+  }, [router, role, callbackUrl]);
 
   const [form, setForm] = useState({ fullName: "", email: "", city: "", password: "", mobileNumber: "" });
   const [errors, setErrors] = useState<any>({});
@@ -112,7 +118,16 @@ function SignupContent() {
     if (!tempToken) return;
 
     setToken(tempToken);
-    router.replace(role === "owner" ? "/owner/onboarding" : "/");
+    if (role === "owner") {
+      router.replace("/owner/onboarding");
+    } else {
+      // Redirect to callback URL if present, otherwise home
+      if (callbackUrl) {
+        router.replace(callbackUrl);
+      } else {
+        router.replace("/");
+      }
+    }
   };
 
   const handleGoogleSignup = () => {
@@ -322,7 +337,16 @@ function SignupContent() {
                 const res = await googleAuth({ token: credentialResponse.credential, role });
                 setIsGoogleLoading(false);
                 if (res.success) {
-                  router.replace(role === "owner" ? "/owner/onboarding" : "/");
+                  if (role === "owner") {
+                    router.replace("/owner/onboarding");
+                  } else {
+                    // Redirect to callback URL if present, otherwise home
+                    if (callbackUrl) {
+                      router.replace(callbackUrl);
+                    } else {
+                      router.replace("/");
+                    }
+                  }
                 } else {
                   setSignupError("Google signup failed. Please try again.");
                 }

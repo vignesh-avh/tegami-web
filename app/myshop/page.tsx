@@ -127,7 +127,9 @@ function MyShopContent() {
   // 1. Initial Load
   useEffect(() => {
     if (!userId) {
-      router.push("/login");
+      // Preserve current URL for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     fetchProducts();

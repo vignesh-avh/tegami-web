@@ -13,17 +13,22 @@ function FindsFeedContent() {
   const searchParams = useSearchParams();
   const startIndex = parseInt(searchParams.get("start") || "0");
   const userId = getUserIdFromToken();
-  
+
   const [posts, setPosts] = useState<LiveFind[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) {
+      // Preserve current URL for redirect after login
+      const currentUrl = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
+      return;
+    }
     getMyFinds().then(res => {
       if (res && res.posts) setPosts(res.posts);
       setIsLoading(false);
     });
-  }, [userId]);
+  }, [userId, router]);
 
   const handleDelete = async (postId: string) => {
     if (!confirm("Delete this post? This cannot be undone.")) return;
