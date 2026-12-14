@@ -162,11 +162,20 @@ async function sendAvailabilityResponse(productId, status) {
   }
 }
 
-// Handle messages from clients
+// Handle messages from clients - respond to token requests
 self.addEventListener('message', (event) => {
-  if (event.data?.type === 'get_token') {
-    // Get token from localStorage (this runs in SW context, so we need to ask client)
-    // The client will respond via the MessageChannel
+  if (event.data?.type === 'get_token' && event.ports[0]) {
+    // We can't access localStorage in SW, so we ask the client
+    // The client will respond via postMessage to the port
+    event.ports[0].postMessage({ type: 'token_request' });
+  }
+});
+
+// Listen for token response from client
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'token_response' && event.data.token) {
+    // Store token for future use
+    self.registration.active?.postMessage({ type: 'store_token', token: event.data.token });
   }
 });
 

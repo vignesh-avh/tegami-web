@@ -17,6 +17,7 @@ import {
   NotificationPayload,
   isServiceWorkerControlling
 } from "@/lib/notifications";
+import { getToken } from "@/lib/api";
 
 interface NotificationContextType {
   // Owner notifications
@@ -278,6 +279,21 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     initializePushNotifications();
   }, [initializePushNotifications]);
+
+  // Listen for token requests from service worker
+  useEffect(() => {
+    const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'token_request') {
+        const token = getToken();
+        if (token && event.ports[0]) {
+          event.ports[0].postMessage({ type: 'token_response', token });
+        }
+      }
+    };
+
+    navigator.serviceWorker.addEventListener('message', handleMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
+  }, []);
 
   // Auto-refresh when tab becomes visible
   useEffect(() => {
