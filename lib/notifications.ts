@@ -186,6 +186,7 @@ function setupTokenRefreshListener(messaging: any, vapidKey: string) {
 // Validate and refresh FCM token if needed
 export async function validateAndRefreshFCMToken(): Promise<string | null> {
   if (typeof window === "undefined") return null;
+  if (!("Notification" in window) || Notification.permission !== "granted") return null;
 
   try {
     const { getMessaging, getToken: getFcmToken, isSupported } = await import("firebase/messaging");
@@ -523,21 +524,15 @@ export async function setupForegroundMessageHandler(onMessage: (payload: Notific
 
 // Cache audio element to avoid creating new ones each time
 let notificationAudio: HTMLAudioElement | null = null;
-let audioInitialized = false;
-let audioLoadPromise: Promise<void> | null = null;
+let audioUnlocked = false;
+let unlockListenersAdded = false;
+const UNLOCK_EVENTS = ["click", "keydown"] as const;
 
 function getNotificationAudio(): HTMLAudioElement {
   if (!notificationAudio) {
     notificationAudio = new Audio("/sounds/av_loud_order_bell.mp3");
     notificationAudio.volume = 1.0;
     notificationAudio.preload = "auto";
-    // Preload the audio
-    audioLoadPromise = new Promise((resolve, reject) => {
-      notificationAudio!.addEventListener('canplaythrough', () => resolve(), { once: true });
-      notificationAudio!.addEventListener('error', (e) => reject(e), { once: true });
-      notificationAudio!.load();
-    });
-    audioInitialized = true;
   }
   return notificationAudio;
 }
@@ -545,64 +540,19 @@ function getNotificationAudio(): HTMLAudioElement {
 export function playNotificationSound(isHighPriority: boolean = false) {
   if (typeof window === "undefined") return;
 
-  try {
-    const audio = getNotificationAudio();
+  const audio = getNotificationAudio();
+  const play = () => {
+    audio.muted = false;
+    audio.currentTime = 0;
+    return audio.play();
+  };
 
-    // Ensure audio is loaded
-    const playAudio = async () => {
-      if (audioLoadPromise) {
-        try {
-          await audioLoadPromise;
-        } catch (e) {
-          console.warn("Audio load failed, trying anyway:", e);
-        }
-      }
-
-      // Reset to start in case it was played before
-      audio.currentTime = 0;
-
-      // Mobile: Try to play with user gesture if needed
-      const attemptPlay = async () => {
-        const playPromise = audio.play();
-        if (playPromise !== undefined) {
-          await playPromise;
-          console.log("🔊 Notification sound played successfully", isHighPriority ? "(high priority)" : "");
-          return true;
-        }
-        return false;
-      };
-
-      const played = await attemptPlay();
-
-      if (!played) {
-        console.warn("Could not play notification sound (autoplay blocked)");
-        // Try to play on next user interaction
-        const playOnInteraction = async () => {
-          audio.currentTime = 0;
-          try {
-            await audio.play();
-            console.log("🔊 Notification sound played on interaction");
-          } catch (e2) {
-            console.warn("Still couldn't play sound on interaction:", e2);
-          }
-          document.removeEventListener("click", playOnInteraction);
-          document.removeEventListener("keydown", playOnInteraction);
-          document.removeEventListener("touchstart", playOnInteraction);
-          document.removeEventListener("touchend", playOnInteraction);
-        };
-        document.addEventListener("click", playOnInteraction, { once: true, passive: true });
-        document.addEventListener("keydown", playOnInteraction, { once: true, passive: true });
-        document.addEventListener("touchstart", playOnInteraction, { once: true, passive: true });
-        document.addEventListener("touchend", playOnInteraction, { once: true, passive: true });
-      }
-    };
-
-    playAudio().catch(e => {
-      console.warn("Notification sound error:", e);
+  play()
+    .then(() => console.log("🔊 Notification sound played", isHighPriority ? "(high priority)" : ""))
+    .catch(e => {
+      console.warn("Sound blocked, will play on next tap:", e);
+      document.addEventListener("click", () => { play().catch(() => {}); }, { once: true, capture: true });
     });
-  } catch (e) {
-    console.warn("Notification sound error:", e);
-  }
 }
 
 // Force play sound with unlock (call after user interaction)
@@ -613,35 +563,33 @@ export function unlockAudioPlayback() {
   return audio.play().catch(e => console.warn("Unlock failed:", e));
 }
 
-// Preload the audio on first user interaction (helps with autoplay policy)
+// Load the sound and unlock it on the first real tap or key press
 export function preloadNotificationSound() {
-  if (typeof window === "undefined" || audioInitialized) return;
-
-  const initAudio = () => {
-    getNotificationAudio();
-    document.removeEventListener("click", initAudio);
-    document.removeEventListener("keydown", initAudio);
-    document.removeEventListener("touchstart", initAudio);
-    document.removeEventListener("touchend", initAudio);
-  };
-
-  // Add multiple event types for better mobile coverage
-  document.addEventListener("click", initAudio, { once: true, passive: true });
-  document.addEventListener("keydown", initAudio, { once: true, passive: true });
-  document.addEventListener("touchstart", initAudio, { once: true, passive: true });
-  document.addEventListener("touchend", initAudio, { once: true, passive: true });
-  document.addEventListener("pointerdown", initAudio, { once: true, passive: true });
+  if (typeof window === "undefined" || unlockListenersAdded) return;
+  unlockListenersAdded = true;
+  getNotificationAudio();
+  UNLOCK_EVENTS.forEach(e => document.addEventListener(e, ensureAudioUnlocked, true));
 }
 
-// Force unlock audio on any user interaction (call from components)
+// Must run inside a user gesture. Listeners stay until it succeeds.
 export function ensureAudioUnlocked() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || audioUnlocked) return;
+  if (navigator.userActivation && !navigator.userActivation.isActive) return;
+
   const audio = getNotificationAudio();
-  audio.currentTime = 0;
+  if (!audio.paused) return;
+
+  audio.muted = true; // so the owner doesn't hear a bell on first tap
   audio.play().then(() => {
-    console.log("🔓 Audio unlocked via user interaction");
+    audioUnlocked = true;
+    if (audio.muted) {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+    }
+    UNLOCK_EVENTS.forEach(e => document.removeEventListener(e, ensureAudioUnlocked, true));
   }).catch(() => {
-    // Ignore - will retry on next interaction
+    audio.muted = false;
   });
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { NotificationPayload } from "@/lib/notifications";
+import { NotificationPayload, answerAvailability } from "@/lib/notifications";
 
 interface ToastNotification {
   id: string;
@@ -12,12 +12,17 @@ interface ToastNotification {
 export function NotificationToastContainer() {
   const [toasts, setToasts] = useState<ToastNotification[]>([]);
   const timeoutRefs = useRef<Map<string, NodeJS.Timeout>>(new Map());
-
+  const recentRef = useRef<Map<string, number>>(new Map());
   // Listen for incoming notifications
   useEffect(() => {
     const handleNotification = (event: CustomEvent<NotificationPayload>) => {
       console.log("🍞 Toast received notification:", event.detail);
       const payload = event.detail;
+      if (payload.type !== "system") {
+        const key = `${payload.type}|${payload.data?.product_id}|${payload.body}`;
+        if (Date.now() - (recentRef.current.get(key) ?? 0) < 10000) return;
+        recentRef.current.set(key, Date.now());
+      }
       const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
       const newToast: ToastNotification = {
@@ -135,8 +140,10 @@ export function NotificationToastContainer() {
   const visibleToasts = toasts.slice(-3);
 
   return (
-    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[200] flex flex-col gap-2 w-full max-w-md px-4 pointer-events-none">
-      {visibleToasts.map((toast) => (
+    <div
+      className="fixed left-1/2 -translate-x-1/2 z-[200] flex flex-col gap-2 w-full max-w-md px-4 pointer-events-none"
+      style={{ top: "max(1rem, env(safe-area-inset-top))" }}
+    >      {visibleToasts.map((toast) => (
         <NotificationToast
           key={toast.id}
           toast={toast}
@@ -219,24 +226,10 @@ function NotificationToast({ toast, onDismiss, icon, title }: NotificationToastP
 
 async function handleToastAction(productId: string, status: "yes" | "no", toastId: string, onDismiss: (id: string) => void) {
   try {
-    // Get auth token from localStorage
-    const token = typeof window !== "undefined" ? localStorage.getItem("av_access_token") : null;
-    if (!token) {
-      alert("Please log in again");
-      onDismiss(toastId);
-      return;
-    }
+    const ok = await answerAvailability(productId, status);
 
-    const res = await fetch("/api/respond-availability", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`
-      },
-      body: JSON.stringify({ product_id: productId, status })
-    });
-
-    if (res.ok) {
+    if (ok) {
+      window.dispatchEvent(new CustomEvent("notification_update"));
       // Show success feedback
       const event = new CustomEvent("notification_toast", {
         detail: {

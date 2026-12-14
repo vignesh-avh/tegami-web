@@ -1,7 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
-import {
+import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from "react";import {
   getOwnerNotifications,
   getUnreadNotificationCount,
   markAllNotificationsRead,
@@ -151,6 +150,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     setOwnerUnreadCount(calculateUnreadCount(ownerNotifications));
   }, [ownerNotifications]);
 
+   const seenAlertsRef = useRef<Set<string> | null>(null);
+  const lastAlertAtRef = useRef(0);
+  const initStartedRef = useRef(false);
+
   // Load full notification list
   const loadOwnerNotifications = useCallback(async () => {
     setOwnerLoading(true);
@@ -158,6 +161,20 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       const data = await getOwnerNotifications();
       const sorted = sortNotifications(data.notifications);
       setOwnerNotifications(sorted);
+
+      // Alert for new items even if the push never reached this device
+      const seen = seenAlertsRef.current;
+      const keyOf = (n: OwnerNotification) => `${n.id}:${n.askCount}`;
+      const fresh = seen && sorted.find(n => !n.read && !seen.has(keyOf(n)));
+      seenAlertsRef.current = new Set([...Array.from(seen ?? []), ...sorted.map(keyOf)]);
+
+      if (fresh && Date.now() - lastAlertAtRef.current > 20000) {
+        lastAlertAtRef.current = Date.now();
+        playNotificationSound(true);
+        window.dispatchEvent(new CustomEvent("notification_toast", {
+          detail: { type: fresh.type, title: fresh.title, body: fresh.body, data: fresh.data, priority: "high" }
+        }));
+      }
       setOwnerUnreadCount(calculateUnreadCount(sorted));
     } catch (e) {
       console.error("Failed to load owner notifications:", e);
@@ -269,13 +286,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   // Initialize push notifications - AUTO runs on provider mount
   const initializePushNotifications = useCallback(async () => {
-    if (initialized) return;
+      if (initStartedRef.current) return;
+    initStartedRef.current = true;
 
     try {
       console.log("🚀 ===== INITIALIZING PUSH NOTIFICATIONS =====");
       console.log("📱 User Agent:", navigator.userAgent);
-      console.log("📱 Notification.permission:", Notification.permission);
-      console.log("📱 navigator.serviceWorker:", !!navigator.serviceWorker);
+      console.log("📱 Notification.permission:", "Notification" in window ? Notification.permission : "unsupported");      console.log("📱 navigator.serviceWorker:", !!navigator.serviceWorker);
       console.log("📱 navigator.onLine:", navigator.onLine);
 
       // Preload notification sound on first user interaction
@@ -290,9 +307,23 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         console.log("✅ Service worker registered:", registration.scope);
       }
 
+      if (!("Notification" in window)) {
+        console.warn("Push unsupported here (on iPhone, add the site to Home Screen)");
+        setInitialized(true);
+        return;
+      }
+
       // Request permission and get FCM token
       console.log("🔐 Requesting notification permission...");
-      await requestPermissionsIfNeeded();
+      if (Notification.permission === "default") {
+        await new Promise<void>(resolve => {
+          document.addEventListener("click", () => {
+            requestPermissionsIfNeeded().finally(() => resolve());
+          }, { once: true, capture: true });
+        });
+      } else {
+        await requestPermissionsIfNeeded();
+      }
 
       // Check permission again after request
       if (Notification.permission !== "granted") {
@@ -308,21 +339,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       console.log("🔍 Validating FCM token...");
       await validateAndRefreshFCMToken();
 
-      // Unlock audio for mobile (will activate on first user interaction)
-      ensureAudioUnlocked();
-
-      // Also unlock audio on first user interaction anywhere on page
-      const unlockOnInteraction = () => {
-        ensureAudioUnlocked();
-        document.removeEventListener('click', unlockOnInteraction);
-        document.removeEventListener('touchstart', unlockOnInteraction);
-        document.removeEventListener('touchend', unlockOnInteraction);
-        document.removeEventListener('pointerdown', unlockOnInteraction);
-      };
-      document.addEventListener('click', unlockOnInteraction, { once: true, passive: true });
-      document.addEventListener('touchstart', unlockOnInteraction, { once: true, passive: true });
-      document.addEventListener('touchend', unlockOnInteraction, { once: true, passive: true });
-      document.addEventListener('pointerdown', unlockOnInteraction, { once: true, passive: true });
+      // Audio unlock is handled by preloadNotificationSound() above
 
       // Set up foreground message handler
       console.log("📡 Setting up foreground message handler...");
@@ -333,6 +350,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
         // Play sound for ALL owner notifications (not just high priority)
         console.log("🔊 Playing notification sound for:", payload.type);
+        lastAlertAtRef.current = Date.now(); // stops the refresh alerting twice
         playNotificationSound(true);
 
         // Update unread count - load full list to get correct count
@@ -341,7 +359,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         // Show browser notification if tab is not visible
         if (document.hidden && "Notification" in window && Notification.permission === "granted") {
           const isHighPriority = payload.priority === "high" || payload.data?.sound === "loud_shop_bell";
-          const notification = new Notification(payload.title, {
+          const options = {
             body: payload.body,
             icon: "/icon-192.svg",
             badge: "/badge-72.svg",
@@ -349,13 +367,21 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             tag: payload.data?.product_id || payload.data?.shop_id || "default",
             requireInteraction: isHighPriority,
             silent: true, // We play our own sound
-          });
-
-          notification.onclick = () => {
-            window.focus();
-            handleNotificationClick(payload);
-            notification.close();
           };
+
+          try {
+            const notification = new Notification(payload.title, options);
+            notification.onclick = () => {
+              window.focus();
+              handleNotificationClick(payload);
+              notification.close();
+            };
+          } catch {
+            // Android only allows notifications through the service worker
+            navigator.serviceWorker.ready
+              .then(reg => reg.showNotification(payload.title, options))
+              .catch(e => console.warn("Could not show notification:", e));
+          }
         }
 
         // Dispatch event for UI updates
@@ -465,14 +491,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     initializePushNotifications();
   }, []); // Empty deps = run once on mount
 
-  // Also re-initialize if dependencies change
-  useEffect(() => {
-    initializePushNotifications();
-  }, [initializePushNotifications]);
+  // (removed: the mount effect above already initializes once)
 
   // Listen for token requests from service worker
   useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+
     const handleMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'notification_click' && event.data.url) {
+        window.location.href = event.data.url;
+        return;
+      }
       if (event.data?.type === 'token_request') {
         const token = getToken();
         if (token && event.ports[0]) {

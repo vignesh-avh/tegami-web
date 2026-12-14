@@ -20,7 +20,7 @@ const messaging = firebase.messaging();
 // Handle background messages
 messaging.onBackgroundMessage((payload) => {
   console.log('[firebase-messaging-sw.js] Received background message:', payload);
-
+  if (payload.notification) return; // Firebase already displays these itself
   const notificationTitle = payload.notification?.title || payload.data?.title || 'New Notification';
   const isHighPriority = payload.data?.priority === 'high' || payload.data?.sound === 'loud_shop_bell';
   const notificationOptions = {
@@ -32,8 +32,7 @@ messaging.onBackgroundMessage((payload) => {
     requireInteraction: isHighPriority,
     actions: [],
     vibrate: isHighPriority ? [0, 500, 200, 500, 200, 500] : [200, 100, 200],
-    // Silent sound - we'll play custom sound via client
-    silent: true,
+    // Not silent: the phone's own sound is the only sound possible in background
   };
 
   // Add action buttons for availability requests
@@ -50,8 +49,7 @@ messaging.onBackgroundMessage((payload) => {
     notificationOptions.requireInteraction = true;
   }
 
-  self.registration.showNotification(notificationTitle, notificationOptions);
-});
+  return self.registration.showNotification(notificationTitle, notificationOptions);});
 
 // Handle notification clicks
 self.addEventListener('notificationclick', (event) => {
@@ -72,32 +70,23 @@ self.addEventListener('notificationclick', (event) => {
     url = '/notifications';
   }
 
-  // Handle action buttons
-  if (event.action === 'yes' || event.action === 'no') {
-    // Send response to backend
-    if (data.product_id) {
-      sendAvailabilityResponse(data.product_id, event.action);
-    }
-    // Still navigate to the product
-    url = `/product/${data.product_id}`;
-  }
+  const isAnswer = (event.action === 'yes' || event.action === 'no') && data.product_id;
+  if (isAnswer) url = `/product/${data.product_id}`;
 
-  // Focus or open the window
-  event.waitUntil(
-    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Try to focus existing window
-      for (const client of clientList) {
-        if (client.url.includes(self.location.origin) && 'focus' in client) {
-          client.postMessage({ type: 'notification_click', url, data });
-          return client.focus();
-        }
-      }
-      // Open new window if none found
-      if (clients.openWindow) {
-        return clients.openWindow(url);
-      }
-    })
-  );
+  event.waitUntil((async () => {
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const client = list.find(c => c.url.startsWith(self.location.origin));
+
+    // App closed: we have no login token, so let the owner answer in the app
+    if (!client) return clients.openWindow(isAnswer ? '/notifications' : url);
+
+    await client.focus().catch(() => {});
+    if (isAnswer) {
+      const sent = await sendAvailabilityResponse(client, data.product_id, event.action);
+      if (!sent) url = '/notifications';
+    }
+    client.postMessage({ type: 'notification_click', url, data });
+  })());
 });
 
 // Handle push event (for data-only messages)
@@ -125,59 +114,32 @@ self.addEventListener('notificationclose', (event) => {
 });
 
 // Send availability response to backend
-async function sendAvailabilityResponse(productId, status) {
+async function sendAvailabilityResponse(client, productId, status) {
   try {
-    // Get the auth token from IndexedDB or localStorage via client
-    const clients_list = await self.clients.matchAll({ includeUncontrolled: true });
-    let token = null;
+    const token = await new Promise((resolve) => {
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => resolve(null), 3000);
+      channel.port1.onmessage = (e) => { clearTimeout(timer); resolve(e.data.token); };
+      client.postMessage({ type: 'token_request' }, [channel.port2]);
+    });
+    if (!token) return false;
 
-    for (const client of clients_list) {
-      if (client.url.includes(self.location.origin)) {
-        // Request token from client
-        const response = await new Promise((resolve) => {
-          const channel = new MessageChannel();
-          channel.port1.onmessage = (e) => resolve(e.data.token);
-          client.postMessage({ type: 'get_token' }, [channel.port2]);
-        });
-        if (response) {
-          token = response;
-          break;
-        }
-      }
-    }
-
-    if (token) {
-      const apiUrl = 'https://api.avapp.in/respond-availability';
-      await fetch(apiUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ product_id: productId, status })
-      });
-    }
+    const res = await fetch('https://api.avapp.in/respond-availability', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ product_id: productId, status })
+    });
+    return res.ok;
   } catch (e) {
     console.error('[firebase-messaging-sw.js] Failed to send availability response:', e);
+    return false;
   }
 }
 
-// Handle messages from clients - respond to token requests
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'get_token' && event.ports[0]) {
-    // We can't access localStorage in SW, so we ask the client
-    // The client will respond via postMessage to the port
-    event.ports[0].postMessage({ type: 'token_request' });
-  }
-});
 
-// Listen for token response from client
-self.addEventListener('message', (event) => {
-  if (event.data?.type === 'token_response' && event.data.token) {
-    // Store token for future use
-    self.registration.active?.postMessage({ type: 'store_token', token: event.data.token });
-  }
-});
 
 // Skip waiting to activate immediately
 self.addEventListener('install', (event) => {
