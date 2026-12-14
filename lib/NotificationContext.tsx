@@ -49,6 +49,30 @@ function calculateUnreadCount(notifications: OwnerNotification[]): number {
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
 
+// Expose test function globally for debugging
+if (typeof window !== "undefined") {
+  (window as any).testNotification = () => {
+    console.log("🧪 MANUAL TEST: Dispatching test notification_toast event");
+    window.dispatchEvent(new CustomEvent("notification_toast", {
+      detail: {
+        type: "new_order",
+        title: "Test Notification",
+        body: "This is a test notification from manual trigger",
+        data: { type: "test", product_id: "test" },
+        priority: "high",
+        sound: "loud_shop_bell"
+      }
+    }));
+  };
+  (window as any).testNotificationSound = () => {
+    console.log("🧪 MANUAL TEST: Playing notification sound");
+    const audio = new Audio("/sounds/av_loud_order_bell.mp3");
+    audio.volume = 1.0;
+    audio.play().catch(e => console.error("Sound play failed:", e));
+  };
+  console.log("🔧 Debug functions available: window.testNotification(), window.testNotificationSound()");
+}
+
 // Track permission state globally
 let permissionRequested = false;
 let permissionPromise: Promise<NotificationPermission | null> | null = null;
@@ -198,7 +222,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     if (initialized) return;
 
     try {
-      console.log("🚀 Initializing push notifications...");
+      console.log("🚀 ===== INITIALIZING PUSH NOTIFICATIONS =====");
 
       // Preload notification sound on first user interaction
       preloadNotificationSound();
@@ -228,7 +252,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       }
 
       // Set up foreground message handler
+      console.log("📡 Setting up foreground message handler...");
       const unsubscribe = await setupForegroundMessageHandler((payload) => {
+        console.log("🎯 ===== FOREGROUND NOTIFICATION RECEIVED =====");
+        console.log("📦 Payload:", JSON.stringify(payload, null, 2));
         console.log("🔔 Foreground notification received:", JSON.stringify(payload, null, 2));
 
         // Play sound for ALL owner notifications (not just high priority)
@@ -279,7 +306,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
   }, [initialized, loadOwnerNotifications, requestPermissionsIfNeeded]);
 
-  // Auto-initialize on provider mount
+  // Auto-initialize on provider mount - runs IMMEDIATELY
+  useEffect(() => {
+    console.log("🔄 NotificationProvider mounted - starting push notification initialization");
+    initializePushNotifications();
+  }, []); // Empty deps = run once on mount
+
+  // Also re-initialize if dependencies change
   useEffect(() => {
     initializePushNotifications();
   }, [initializePushNotifications]);

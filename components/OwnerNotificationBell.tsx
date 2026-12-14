@@ -311,6 +311,30 @@ export function OwnerNotificationBell({ ownerId, iconTint = "#6B7280" }: OwnerNo
         )}
       </button>
 
+      {/* Debug test buttons - only in development */}
+      {process.env.NODE_ENV === 'development' && (
+        <div className="fixed bottom-20 right-4 z-50 flex flex-col gap-2">
+          <button
+            onClick={() => {
+              if ((window as any).testNotification) (window as any).testNotification();
+              else console.log("testNotification not available");
+            }}
+            className="bg-blue-600 text-white px-3 py-1 rounded text-xs shadow"
+          >
+            Test Toast
+          </button>
+          <button
+            onClick={() => {
+              if ((window as any).testNotificationSound) (window as any).testNotificationSound();
+              else console.log("testNotificationSound not available");
+            }}
+            className="bg-green-600 text-white px-3 py-1 rounded text-xs shadow"
+          >
+            Test Sound
+          </button>
+        </div>
+      )}
+
       {/* Notification Dropdown */}
       {showList && (
         <div className="fixed inset-0 z-50" onClick={() => setShowList(false)}>
