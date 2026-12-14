@@ -19,19 +19,6 @@ import { calculateDistance, getDaysSinceUpdate } from "../../../lib/utils";
 
 type ShopReviewsResponse = ReviewsResponse;
 
-// The shop page's history trick can change the address bar to "/", so we store the real shop URL on load
-const SHOP_RETURN_KEY = "av_shop_return_url";
-
-function getShopReturnUrl(): string {
-  const live = window.location.pathname + window.location.search;
-  if (live.startsWith("/shop/")) return live;
-  try {
-    return sessionStorage.getItem(SHOP_RETURN_KEY) || live;
-  } catch (e) {
-    return live;
-  }
-}
-
 export default function ShopDetailsClient({ initialShop, shopId }: { initialShop: ShopDetails, shopId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -126,13 +113,6 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
 
     // Capture the real shop URL BEFORE replaceState changes the address bar to "/"
     const shopUrl = window.location.href;
-
-    // Remember the real shop path + query so login/signup can return here
-    if (window.location.pathname.startsWith("/shop/")) {
-      try {
-        sessionStorage.setItem(SHOP_RETURN_KEY, window.location.pathname + window.location.search);
-      } catch (e) {}
-    }
 
     if (!hasHomeMarker && !hasShopMarker) {
       // First visit to shop page - push home as the previous entry
@@ -811,7 +791,7 @@ function ReviewsSection({
               ) : (
                 <button
                   onClick={() => {
-                    const currentUrl = getShopReturnUrl();
+                    const currentUrl = window.location.pathname + window.location.search;
                     window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
                   }}
                   className="w-full bg-[#6200EE] text-white py-2.5 rounded-full text-sm font-bold hover:bg-[#5200D0] transition-colors"
@@ -1240,7 +1220,7 @@ function ProductCarouselCard({
   const handleAddToCart = () => {
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
-      const currentUrl = getShopReturnUrl();
+      const currentUrl = window.location.pathname + window.location.search;
       window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
       return;
     }
@@ -1251,7 +1231,7 @@ function ProductCarouselCard({
   const handleAskAvailability = async () => {
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
-      const currentUrl = getShopReturnUrl();
+      const currentUrl = window.location.pathname + window.location.search;
       window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
       return;
     }
@@ -1491,7 +1471,7 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
   const handleAddToCart = () => {
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
-      const currentUrl = getShopReturnUrl();
+      const currentUrl = window.location.pathname + window.location.search;
       router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
@@ -1503,7 +1483,7 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
   const handleAskAvailability = async () => {
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
-      const currentUrl = getShopReturnUrl();
+      const currentUrl = window.location.pathname + window.location.search;
       router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
