@@ -60,13 +60,20 @@ export interface NotificationPayload {
 
 export async function registerFcmToken(token: string): Promise<boolean> {
   const userId = getUserIdFromToken();
-  if (!userId) return false;
+  if (!userId) {
+    console.warn("No user ID found for FCM token registration");
+    return false;
+  }
 
   try {
     const res = await apiFetch("register-fcm-token", {
       method: "POST",
       body: JSON.stringify({ user_id: userId, token }),
     });
+    if (!res.ok) {
+      const errorText = await res.text().catch(() => "unknown error");
+      console.error("FCM token registration failed:", res.status, errorText);
+    }
     return res.ok;
   } catch (e) {
     console.error("Failed to register FCM token:", e);

@@ -340,6 +340,79 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         window.dispatchEvent(new CustomEvent("notification_toast", { detail: payload }));
       });
 
+      // Set up debug functions AFTER initialization
+      if (typeof window !== "undefined") {
+        (window as any).testNotification = () => {
+          console.log("🧪 MANUAL TEST: Dispatching test notification_toast event");
+          window.dispatchEvent(new CustomEvent("notification_toast", {
+            detail: {
+              type: "new_order",
+              title: "Test Notification",
+              body: "This is a test notification from manual trigger",
+              data: { type: "test", product_id: "test" },
+              priority: "high",
+              sound: "loud_shop_bell"
+            }
+          }));
+        };
+
+        (window as any).testNotificationSound = () => {
+          console.log("🧪 MANUAL TEST: Playing notification sound");
+          const audio = new Audio("/sounds/av_loud_order_bell.mp3");
+          audio.volume = 1.0;
+          audio.play().catch(e => console.error("Sound play failed:", e));
+        };
+
+        (window as any).testFCMToken = async () => {
+          console.log("🧪 MANUAL TEST: Getting FCM token");
+          try {
+            const { getMessaging, getToken: getFcmToken, isSupported } = await import("firebase/messaging");
+            const supported = await isSupported();
+            if (!supported) {
+              console.error("FCM not supported");
+              return;
+            }
+
+            const { getOrInitializeFirebaseApp } = await import("@/lib/notifications");
+            const app = await getOrInitializeFirebaseApp();
+            const messaging = getMessaging(app);
+
+            const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+            const token = await getFcmToken(messaging, { vapidKey });
+            console.log("🎫 FCM Token:", token);
+
+            if (token) {
+              // Send to backend with proper auth
+              const authToken = localStorage.getItem("av_access_token");
+              const res = await fetch("https://api.avapp.in/register-fcm-token", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": `Bearer ${authToken}`
+                },
+                body: JSON.stringify({ token })
+              });
+              console.log("📤 Token registration:", res.status, await res.text());
+            }
+          } catch (e) {
+            console.error("FCM token test failed:", e);
+          }
+        };
+
+        (window as any).checkSWMessages = () => {
+          console.log("🔍 Checking for service worker messages...");
+          navigator.serviceWorker.addEventListener('message', (event) => {
+            console.log("📨 SW Message received:", event.data);
+          });
+        };
+
+        console.log("🔧 Debug functions available:");
+        console.log("  - window.testNotification() - triggers toast");
+        console.log("  - window.testNotificationSound() - plays sound");
+        console.log("  - window.testFCMToken() - gets & registers FCM token");
+        console.log("  - window.checkSWMessages() - listens for SW messages");
+      }
+
       // Store unsubscribe function for cleanup
       if (unsubscribe) {
         (window as any).__fcmUnsubscribe = unsubscribe;
@@ -381,6 +454,78 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   // CRITICAL: Synchronous check - runs on EVERY render
   console.log("🎪 PROVIDER RENDER CHECK: initialized =", initialized, "window =", typeof window !== "undefined");
+
+  // Set up debug functions immediately (synchronously) so they're available for testing
+  if (typeof window !== "undefined" && !(window as any).testNotification) {
+    (window as any).testNotification = () => {
+      console.log("🧪 MANUAL TEST: Dispatching test notification_toast event");
+      window.dispatchEvent(new CustomEvent("notification_toast", {
+        detail: {
+          type: "new_order",
+          title: "Test Notification",
+          body: "This is a test notification from manual trigger",
+          data: { type: "test", product_id: "test" },
+          priority: "high",
+          sound: "loud_shop_bell"
+        }
+      }));
+    };
+
+    (window as any).testNotificationSound = () => {
+      console.log("🧪 MANUAL TEST: Playing notification sound");
+      const audio = new Audio("/sounds/av_loud_order_bell.mp3");
+      audio.volume = 1.0;
+      audio.play().catch(e => console.error("Sound play failed:", e));
+    };
+
+    (window as any).testFCMToken = async () => {
+      console.log("🧪 MANUAL TEST: Getting FCM token");
+      try {
+        const { getMessaging, getToken: getFcmToken, isSupported } = await import("firebase/messaging");
+        const supported = await isSupported();
+        if (!supported) {
+          console.error("FCM not supported");
+          return;
+        }
+
+        const { getOrInitializeFirebaseApp } = await import("@/lib/notifications");
+        const app = await getOrInitializeFirebaseApp();
+        const messaging = getMessaging(app);
+
+        const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+        const token = await getFcmToken(messaging, { vapidKey });
+        console.log("🎫 FCM Token:", token);
+
+        if (token) {
+          const authToken = localStorage.getItem("av_access_token");
+          const res = await fetch("https://api.avapp.in/register-fcm-token", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${authToken}`
+            },
+            body: JSON.stringify({ token })
+          });
+          console.log("📤 Token registration:", res.status, await res.text());
+        }
+      } catch (e) {
+        console.error("FCM token test failed:", e);
+      }
+    };
+
+    (window as any).checkSWMessages = () => {
+      console.log("🔍 Checking for service worker messages...");
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        console.log("📨 SW Message received:", event.data);
+      });
+    };
+
+    console.log("🔧 Debug functions available:");
+    console.log("  - window.testNotification() - triggers toast");
+    console.log("  - window.testNotificationSound() - plays sound");
+    console.log("  - window.testFCMToken() - gets & registers FCM token");
+    console.log("  - window.checkSWMessages() - listens for SW messages");
+  }
 
   // Auto-refresh when tab becomes visible
   useEffect(() => {
