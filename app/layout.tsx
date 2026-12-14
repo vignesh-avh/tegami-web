@@ -78,7 +78,7 @@ export const metadata: Metadata = {
 import { GoogleOAuthProvider } from "@react-oauth/google";
 import { NotificationProvider } from "@/lib/NotificationContext";
 import { NotificationToastContainer } from "@/components/NotificationToast";
-import { NotificationDebug } from "@/components/NotificationDebug";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -107,7 +107,7 @@ export default function RootLayout({
           <NotificationProvider>
             {children}
             <NotificationToastContainer />
-              <NotificationDebug />
+             
           </NotificationProvider>
         </GoogleOAuthProvider>
       </body>
