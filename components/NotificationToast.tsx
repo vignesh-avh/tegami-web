@@ -26,7 +26,11 @@ export function NotificationToastContainer() {
         timestamp: Date.now()
       };
 
-      setToasts(prev => [...prev, newToast]);
+      console.log("🍞 Adding toast to state, current toasts:", 0); // Will show actual count in next render
+      setToasts(prev => {
+        console.log("🍞 Toast state updated, new count:", prev.length + 1);
+        return [...prev, newToast];
+      });
 
       // Auto-dismiss after 6 seconds
       const timeout = setTimeout(() => {
