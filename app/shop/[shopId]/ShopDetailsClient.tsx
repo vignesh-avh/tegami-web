@@ -105,59 +105,61 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
 
   // Ensure back button always goes to home screen (/) regardless of how user arrived
   // This runs once on mount to set up proper history AND intercept back navigation
-  useEffect(() => {
-    // 1. Set up history stack: [Home, Shop] so back button goes to Home
-    // We do this by replacing current entry with home, then pushing shop
-    const hasHomeMarker = window.history.state?.tegamiHome === true;
-    const hasShopMarker = window.history.state?.tegamiShop === true;
+useEffect(() => {
+  // 1. Set up history stack: [Home, Shop] so back button goes to Home
+  // We do this by replacing current entry with home, then pushing shop
+  const hasHomeMarker = window.history.state?.tegamiHome === true;
+  const hasShopMarker = window.history.state?.tegamiShop === true;
 
-    // Capture the real shop URL BEFORE replaceState changes the address bar to "/"
-    const shopUrl = window.location.href;
+  // CRITICAL: capture the current (shop) URL BEFORE we call replaceState.
+  // replaceState(..., "/") mutates window.location immediately, so reading
+  // window.location.href afterwards returns "/" instead of the shop URL.
+  const shopUrl = window.location.href;
 
-    if (!hasHomeMarker && !hasShopMarker) {
-      // First visit to shop page - push home as the previous entry
+  if (!hasHomeMarker && !hasShopMarker) {
+    // First visit to shop page - push home as the previous entry
+    window.history.replaceState({ tegamiHome: true }, "", "/");
+    window.history.pushState({ tegamiShop: true }, "", shopUrl);
+  } else if (hasShopMarker && !hasHomeMarker) {
+    // We're on shop page but no home marker - this can happen on direct navigation
+    window.history.replaceState({ tegamiHome: true }, "", "/");
+    window.history.pushState({ tegamiShop: true }, "", shopUrl);
+  }
+  // If both markers exist, history is already set up correctly
+
+  // 2. CRITICAL: Handle browser back button / mobile back gesture via popstate
+  // When user presses back (browser button, swipe gesture, etc.), popstate fires
+  // We intercept it by checking if we're still on shop page after the navigation
+  // If so, we force a redirect to home
+  let isHandlingPopState = false;
+
+  const handlePopState = () => {
+    // Prevent re-entrant calls
+    if (isHandlingPopState) return;
+
+    // Check if we're on a shop page
+    if (window.location.pathname.startsWith("/shop/")) {
+      isHandlingPopState = true;
+      // Use replaceState to update the history entry to home, then push
+      // This ensures subsequent back buttons also work correctly
       window.history.replaceState({ tegamiHome: true }, "", "/");
-      window.history.pushState({ tegamiShop: true }, "", shopUrl);
-    } else if (hasShopMarker && !hasHomeMarker) {
-      // We're on shop page but no home marker - this can happen on direct navigation
-      window.history.replaceState({ tegamiHome: true }, "", "/");
-      window.history.pushState({ tegamiShop: true }, "", shopUrl);
+      router.push("/");
+
+      // Reset flag after navigation
+      setTimeout(() => { isHandlingPopState = false; }, 100);
     }
-    // If both markers exist, history is already set up correctly
+  };
 
-    // 2. CRITICAL: Handle browser back button / mobile back gesture via popstate
-    // When user presses back (browser button, swipe gesture, etc.), popstate fires
-    // We intercept it by checking if we're still on shop page after the navigation
-    // If so, we force a redirect to home
-    let isHandlingPopState = false;
+  // Add listener AFTER a short delay to avoid catching our own pushState
+  const timer = setTimeout(() => {
+    window.addEventListener("popstate", handlePopState);
+  }, 100);
 
-    const handlePopState = () => {
-      // Prevent re-entrant calls
-      if (isHandlingPopState) return;
-
-      // Check if we're on a shop page
-      if (window.location.pathname.startsWith("/shop/")) {
-        isHandlingPopState = true;
-        // Use replaceState to update the history entry to home, then push
-        // This ensures subsequent back buttons also work correctly
-        window.history.replaceState({ tegamiHome: true }, "", "/");
-        router.push("/");
-
-        // Reset flag after navigation
-        setTimeout(() => { isHandlingPopState = false; }, 100);
-      }
-    };
-
-    // Add listener AFTER a short delay to avoid catching our own pushState
-    const timer = setTimeout(() => {
-      window.addEventListener("popstate", handlePopState);
-    }, 100);
-
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, [router]);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("popstate", handlePopState);
+  };
+}, [router]);
 
   useEffect(() => {
     if (!shopId) return;
