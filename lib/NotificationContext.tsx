@@ -15,7 +15,8 @@ import {
   preloadNotificationSound,
   handleNotificationClick,
   NotificationPayload,
-  isServiceWorkerControlling
+  isServiceWorkerControlling,
+  validateAndRefreshFCMToken
 } from "@/lib/notifications";
 import { getToken } from "@/lib/api";
 
@@ -35,6 +36,7 @@ interface NotificationContextType {
   // Push notification setup
   initializePushNotifications: () => Promise<void>;
   requestPermissionsIfNeeded: () => Promise<void>;
+  validateFCMToken: () => Promise<string | null>;
 
   // Real-time update triggers
   triggerNotificationUpdate: () => void;
@@ -298,6 +300,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         console.log("✅ Service worker registered:", registration.scope);
       }
 
+      // Validate and refresh FCM token on initialization
+      console.log("🔍 Validating FCM token...");
+      await validateAndRefreshFCMToken();
+
       // Set up foreground message handler
       console.log("📡 Setting up foreground message handler...");
       const unsubscribe = await setupForegroundMessageHandler((payload) => {
@@ -543,12 +549,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const handleVisibilityChange = () => {
       if (!document.hidden) {
         loadOwnerNotifications();
+        // Also validate FCM token when tab becomes visible
+        validateAndRefreshFCMToken();
       }
     };
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [loadOwnerNotifications]);
+  }, [loadOwnerNotifications, validateAndRefreshFCMToken]);
 
   // Listen for storage changes (other tabs)
   useEffect(() => {
@@ -581,6 +589,16 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(interval);
   }, [loadOwnerNotifications]);
 
+  // Periodic FCM token validation (every 30 minutes)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      console.log("🔍 Periodic FCM token validation...");
+      validateAndRefreshFCMToken();
+    }, 30 * 60 * 1000); // 30 minutes
+
+    return () => clearInterval(interval);
+  }, [validateAndRefreshFCMToken]);
+
   const value: NotificationContextType = {
     ownerUnreadCount,
     ownerNotifications,
@@ -593,6 +611,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     initializePushNotifications,
     requestPermissionsIfNeeded,
     triggerNotificationUpdate,
+    validateFCMToken: validateAndRefreshFCMToken,
   };
 
   return (

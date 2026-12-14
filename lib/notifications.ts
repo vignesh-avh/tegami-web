@@ -158,11 +158,54 @@ export async function requestNotificationPermission(): Promise<string | null> {
     if (token) {
       await registerFcmToken(token);
       console.log("✅ FCM token obtained and registered");
+
+      // Note: onTokenRefresh is deprecated in newer Firebase SDKs
+      // We rely on periodic validation via validateAndRefreshFCMToken instead
+
       return token;
     }
     return null;
   } catch (e) {
     console.error("Error getting FCM token:", e);
+    return null;
+  }
+}
+
+// Note: onTokenRefresh is deprecated in Firebase JS SDK v9+
+// We rely on periodic validation via validateAndRefreshFCMToken instead
+function setupTokenRefreshListener(messaging: any, vapidKey: string) {
+  try {
+    // onTokenRefresh is deprecated in Firebase JS SDK v9+
+    // Instead, we rely on periodic validation via validateAndRefreshFCMToken
+    console.log("ℹ️ FCM token refresh listener: Using periodic validation instead of onTokenRefresh (deprecated)");
+  } catch (e) {
+    console.warn("Could not set up token refresh listener:", e);
+  }
+}
+
+// Validate and refresh FCM token if needed
+export async function validateAndRefreshFCMToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const { getMessaging, getToken: getFcmToken, isSupported } = await import("firebase/messaging");
+    const supported = await isSupported();
+    if (!supported) return null;
+
+    const { getOrInitializeFirebaseApp } = await import("@/lib/notifications");
+    const app = await getOrInitializeFirebaseApp();
+    const messaging = getMessaging(app);
+    const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+
+    const token = await getFcmToken(messaging, { vapidKey });
+    if (token) {
+      await registerFcmToken(token);
+      console.log("✅ FCM token validated/refreshed");
+      return token;
+    }
+    return null;
+  } catch (e) {
+    console.error("Failed to validate FCM token:", e);
     return null;
   }
 }
