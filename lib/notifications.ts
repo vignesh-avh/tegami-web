@@ -340,7 +340,7 @@ export async function requestNotificationPermissionIfDenied(): Promise<Notificat
 // Shared Firebase app instance
 let firebaseApp: any = null;
 
-async function getOrInitializeFirebaseApp() {
+export async function getOrInitializeFirebaseApp() {
   if (firebaseApp) return firebaseApp;
 
   const { initializeApp, getApps } = await import("firebase/app");
@@ -424,7 +424,11 @@ export async function setupForegroundMessageHandler(onMessage: (payload: Notific
     console.log("✅ Firebase messaging initialized successfully");
 
     return fcmOnMessage(messaging, (payload: any) => {
-      console.log("🔔 Foreground message received:", payload);
+      console.log("🎯 ===== FOREGROUND MESSAGE RECEIVED =====");
+      console.log("📦 Raw FCM payload:", JSON.stringify(payload, null, 2));
+      console.log("📦 Payload keys:", Object.keys(payload));
+      console.log("📦 Has notification:", !!payload.notification);
+      console.log("📦 Has data:", !!payload.data);
       // Convert Firebase MessagePayload to our NotificationPayload
       const notificationPayload: NotificationPayload = {
         type: payload.data?.type || "",

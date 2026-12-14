@@ -49,7 +49,7 @@ function calculateUnreadCount(notifications: OwnerNotification[]): number {
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
 
-// Expose test function globally for debugging
+// Expose test functions globally for debugging
 if (typeof window !== "undefined") {
   (window as any).testNotification = () => {
     console.log("🧪 MANUAL TEST: Dispatching test notification_toast event");
@@ -64,13 +64,58 @@ if (typeof window !== "undefined") {
       }
     }));
   };
+
   (window as any).testNotificationSound = () => {
     console.log("🧪 MANUAL TEST: Playing notification sound");
     const audio = new Audio("/sounds/av_loud_order_bell.mp3");
     audio.volume = 1.0;
     audio.play().catch(e => console.error("Sound play failed:", e));
   };
-  console.log("🔧 Debug functions available: window.testNotification(), window.testNotificationSound()");
+
+  (window as any).testFCMToken = async () => {
+    console.log("🧪 MANUAL TEST: Getting FCM token");
+    try {
+      const { getMessaging, getToken: getFcmToken, isSupported } = await import("firebase/messaging");
+      const supported = await isSupported();
+      if (!supported) {
+        console.error("FCM not supported");
+        return;
+      }
+
+      const { getOrInitializeFirebaseApp } = await import("@/lib/notifications");
+      const app = await getOrInitializeFirebaseApp();
+      const messaging = getMessaging(app);
+
+      const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+      const token = await getFcmToken(messaging, { vapidKey });
+      console.log("🎫 FCM Token:", token);
+
+      if (token) {
+        // Send to backend
+        const res = await fetch("https://api.avapp.in/register-fcm-token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: localStorage.getItem("av_user_id") || "test", token })
+        });
+        console.log("📤 Token registration:", res.status, await res.text());
+      }
+    } catch (e) {
+      console.error("FCM token test failed:", e);
+    }
+  };
+
+  (window as any).checkSWMessages = () => {
+    console.log("🔍 Checking for service worker messages...");
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      console.log("📨 SW Message received:", event.data);
+    });
+  };
+
+  console.log("🔧 Debug functions available:");
+  console.log("  - window.testNotification() - triggers toast");
+  console.log("  - window.testNotificationSound() - plays sound");
+  console.log("  - window.testFCMToken() - gets & registers FCM token");
+  console.log("  - window.checkSWMessages() - listens for SW messages");
 }
 
 // Track permission state globally
