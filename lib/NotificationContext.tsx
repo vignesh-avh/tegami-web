@@ -14,7 +14,8 @@ import {
   playNotificationSound,
   preloadNotificationSound,
   handleNotificationClick,
-  NotificationPayload
+  NotificationPayload,
+  isServiceWorkerControlling
 } from "@/lib/notifications";
 
 interface NotificationContextType {
@@ -32,6 +33,7 @@ interface NotificationContextType {
 
   // Push notification setup
   initializePushNotifications: () => Promise<void>;
+  requestPermissionsIfNeeded: () => Promise<void>;
 
   // Real-time update triggers
   triggerNotificationUpdate: () => void;
@@ -46,6 +48,10 @@ function calculateUnreadCount(notifications: OwnerNotification[]): number {
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
 
+// Track permission state globally
+let permissionRequested = false;
+let permissionPromise: Promise<NotificationPermission | null> | null = null;
+
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const [ownerUnreadCount, setOwnerUnreadCount] = useState(0);
   const [ownerNotifications, setOwnerNotifications] = useState<OwnerNotification[]>([]);
@@ -53,6 +59,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [answeringIds, setAnsweringIds] = useState<Set<string>>(new Set());
   const [customerUnreadCount, setCustomerUnreadCount] = useState(0);
   const [initialized, setInitialized] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>("default");
 
   // Refresh unread count from API
   const refreshOwnerUnreadCount = useCallback(async () => {
@@ -81,6 +88,44 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       console.error("Failed to load owner notifications:", e);
     } finally {
       setOwnerLoading(false);
+    }
+  }, []);
+
+  // Request permissions if needed - can be called anytime
+  const requestPermissionsIfNeeded = useCallback(async () => {
+    if (typeof window === "undefined") return;
+
+    const currentPermission = Notification.permission;
+    setNotificationPermission(currentPermission);
+
+    if (currentPermission === "granted") {
+      // Already granted, ensure SW is registered and FCM token is fresh
+      await registerServiceWorker();
+      return;
+    }
+
+    if (currentPermission === "denied") {
+      // Can't request again programmatically, user must enable in browser settings
+      console.warn("Notification permission denied - user must enable in browser settings");
+      return;
+    }
+
+    // Permission is "default" - request it
+    if (!permissionRequested && !permissionPromise) {
+      permissionRequested = true;
+      permissionPromise = requestNotificationPermission().then(token => {
+        permissionPromise = null;
+        const newPermission = Notification.permission;
+        setNotificationPermission(newPermission);
+        if (newPermission === "granted" && token) {
+          console.log("✅ Notification permission granted, FCM token obtained");
+        }
+        return newPermission;
+      });
+    }
+
+    if (permissionPromise) {
+      await permissionPromise;
     }
   }, []);
 
@@ -147,25 +192,38 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent("notification_update"));
   }, [refreshOwnerUnreadCount]);
 
-  // Initialize push notifications
+  // Initialize push notifications - AUTO runs on provider mount
   const initializePushNotifications = useCallback(async () => {
     if (initialized) return;
 
     try {
+      console.log("🚀 Initializing push notifications...");
+
       // Preload notification sound on first user interaction
       preloadNotificationSound();
 
       // Request permission and get FCM token
-      await requestNotificationPermission();
+      await requestPermissionsIfNeeded();
+
+      // Check permission again after request
+      if (Notification.permission !== "granted") {
+        console.warn("Notification permission not granted, skipping FCM setup");
+        // Still register SW for potential future permission grant
+        await registerServiceWorker();
+        setInitialized(true);
+        return;
+      }
 
       // Register service worker
       const registration = await registerServiceWorker();
       if (!registration) {
         console.warn("Service worker registration failed, notifications may not work in background");
+      } else {
+        console.log("✅ Service worker registered:", registration.scope);
       }
 
       // Set up foreground message handler
-      await setupForegroundMessageHandler((payload) => {
+      const unsubscribe = await setupForegroundMessageHandler((payload) => {
         console.log("🔔 Foreground notification received:", JSON.stringify(payload, null, 2));
 
         // Play sound for ALL owner notifications (not just high priority)
@@ -203,11 +261,23 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         window.dispatchEvent(new CustomEvent("notification_toast", { detail: payload }));
       });
 
+      // Store unsubscribe function for cleanup
+      if (unsubscribe) {
+        (window as any).__fcmUnsubscribe = unsubscribe;
+      }
+
       setInitialized(true);
+      console.log("✅ Push notifications initialized successfully");
     } catch (e) {
       console.error("Failed to initialize push notifications:", e);
+      setInitialized(true); // Don't retry indefinitely
     }
-  }, [initialized, loadOwnerNotifications]);
+  }, [initialized, loadOwnerNotifications, requestPermissionsIfNeeded]);
+
+  // Auto-initialize on provider mount
+  useEffect(() => {
+    initializePushNotifications();
+  }, [initializePushNotifications]);
 
   // Auto-refresh when tab becomes visible
   useEffect(() => {
@@ -243,11 +313,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("notification_update", handleCustomEvent);
   }, [loadOwnerNotifications]);
 
-  // Periodic refresh (every minute)
+  // Periodic refresh (every 15 seconds for faster updates)
   useEffect(() => {
     const interval = setInterval(() => {
       loadOwnerNotifications();
-    }, 60000);
+    }, 15000);
 
     return () => clearInterval(interval);
   }, [loadOwnerNotifications]);
@@ -262,6 +332,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     markAllOwnerNotificationsRead,
     customerUnreadCount,
     initializePushNotifications,
+    requestPermissionsIfNeeded,
     triggerNotificationUpdate,
   };
 

@@ -10,7 +10,6 @@ import BottomNav from "../../components/BottomNav";
 import OwnerLiveMap from "../../components/OwnerLiveMap";
 import { OwnerNotificationBell } from "../../components/OwnerNotificationBell";
 import { useNotifications } from "@/lib/NotificationContext";
-import { preloadNotificationSound } from "@/lib/notifications";
 
 function OwnerDashboardContent() {
   const router = useRouter();
@@ -22,7 +21,7 @@ function OwnerDashboardContent() {
   const [userDetails, setUserDetails] = useState<UserDetails | null>(null);
   const [showQrDialog, setShowQrDialog] = useState(false);
   const [allShopLocations, setAllShopLocations] = useState<ShopLocationMapData[]>([]);
-  const { initializePushNotifications } = useNotifications();
+  const { initializePushNotifications, requestPermissionsIfNeeded } = useNotifications();
 
   // Table QR states
   const [tableQRs, setTableQRs] = useState<TableQR[]>([]);
@@ -33,11 +32,6 @@ function OwnerDashboardContent() {
 
   const ownerId = getUserIdFromToken();
   const token = getToken();
-
-  // Preload notification sound on first user interaction
-  useEffect(() => {
-    preloadNotificationSound();
-  }, []);
 
   useEffect(() => {
     // Auth handled by layout.tsx - this runs only when authenticated
@@ -68,12 +62,12 @@ function OwnerDashboardContent() {
     fetchData();
   }, [ownerId, token, router]);
 
-  // Initialize push notifications for owner
+  // Ensure permissions are requested when owner logs in (if not already done)
   useEffect(() => {
     if (ownerId) {
-      initializePushNotifications();
+      requestPermissionsIfNeeded();
     }
-  }, [ownerId, initializePushNotifications]);
+  }, [ownerId, requestPermissionsIfNeeded]);
 
   // Fetch table QRs when shop is loaded
   useEffect(() => {

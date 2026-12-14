@@ -1,4 +1,5 @@
 import { apiFetch, getToken, getUserIdFromToken, BASE_URL } from "./api";
+import { useState, useEffect, useCallback } from "react";
 
 // ============================================
 // NOTIFICATION TYPES (matching Android app)
@@ -291,9 +292,66 @@ export function isServiceWorkerControlling(): boolean {
   return navigator.serviceWorker.controller !== null;
 }
 
+// Request notification permission with fallback for denied state
+export async function requestNotificationPermissionIfDenied(): Promise<NotificationPermission> {
+  if (typeof window === "undefined") return "default";
+
+  const currentPermission = Notification.permission;
+  if (currentPermission === "granted") return "granted";
+  if (currentPermission === "denied") {
+    // Can't programmatically request if denied - user must change in browser settings
+    console.warn("Notification permission permanently denied. User must enable in browser settings.");
+    // Show a helpful toast/message to user
+    return "denied";
+  }
+
+  // Default - request permission
+  const result = await requestNotificationPermission();
+  return result === "granted" ? "granted" : "default";
+}
+
 // ============================================
 // FOREGROUND MESSAGE HANDLING
 // ============================================
+
+// Shared Firebase app instance
+let firebaseApp: any = null;
+
+async function getOrInitializeFirebaseApp() {
+  if (firebaseApp) return firebaseApp;
+
+  const { initializeApp, getApps } = await import("firebase/app");
+
+  // Check if already initialized
+  const existingApps = getApps();
+  if (existingApps.length > 0) {
+    firebaseApp = existingApps[0];
+    return firebaseApp;
+  }
+
+  // Initialize new app
+  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
+  const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN;
+  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const storageBucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  const messagingSenderId = process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID;
+  const appId = process.env.NEXT_PUBLIC_FIREBASE_APP_ID;
+
+  if (!apiKey || apiKey === "your_firebase_api_key") {
+    throw new Error("Firebase config not complete");
+  }
+
+  firebaseApp = initializeApp({
+    apiKey,
+    authDomain,
+    projectId,
+    storageBucket,
+    messagingSenderId,
+    appId,
+  });
+
+  return firebaseApp;
+}
 
 export async function setupForegroundMessageHandler(onMessage: (payload: NotificationPayload) => void) {
   if (typeof window === "undefined") return;
@@ -312,7 +370,10 @@ export async function setupForegroundMessageHandler(onMessage: (payload: Notific
     const supported = await isSupported();
     if (!supported) return;
 
-    const messaging = getMessaging();
+    // Get or initialize Firebase app
+    const app = await getOrInitializeFirebaseApp();
+    const messaging = getMessaging(app);
+
     return fcmOnMessage(messaging, (payload: any) => {
       console.log("Foreground message received:", payload);
       // Convert Firebase MessagePayload to our NotificationPayload
@@ -434,6 +495,34 @@ export function testNotificationSound() {
   if (typeof window === "undefined") return;
   console.log("🧪 Testing notification sound...");
   playNotificationSound(true);
+}
+
+// Hook for components to easily request notification permissions
+export function useNotificationPermissions() {
+  const [permission, setPermission] = useState<NotificationPermission>("default");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setPermission(Notification.permission);
+    }
+  }, []);
+
+  const requestPermission = useCallback(async () => {
+    if (typeof window === "undefined") return "default";
+
+    if (Notification.permission === "granted") return "granted";
+    if (Notification.permission === "denied") {
+      // Show guidance to user
+      alert("Notifications are blocked. Please enable them in your browser settings to receive alerts.");
+      return "denied";
+    }
+
+    const result = await Notification.requestPermission();
+    setPermission(result);
+    return result;
+  }, []);
+
+  return { permission, requestPermission };
 }
 
 // ============================================

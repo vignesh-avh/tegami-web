@@ -124,6 +124,15 @@ export default function NotificationsPage() {
     return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [loadOwnerNotifications]);
 
+  // Periodic refresh (every 15 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      loadOwnerNotifications();
+    }, 15000);
+
+    return () => clearInterval(interval);
+  }, [loadOwnerNotifications]);
+
   // Render notification item
   const renderNotificationItem = (item: OwnerNotification) => {
     const isNew = !item.read || (item.type === "availability_request" && !item.answered);

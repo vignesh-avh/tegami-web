@@ -104,9 +104,10 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   
 
   // Ensure back button always goes to home screen (/) regardless of how user arrived
-  // This runs once on mount to set up proper history
+  // This runs once on mount to set up proper history AND intercept back navigation
   useEffect(() => {
-    // Check if we already have our marker in history state
+    // 1. Set up history stack: [Home, Shop] so back button goes to Home
+    // We do this by replacing current entry with home, then pushing shop
     const hasHomeMarker = window.history.state?.tegamiHome === true;
     const hasShopMarker = window.history.state?.tegamiShop === true;
 
@@ -116,12 +117,44 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
       window.history.pushState({ tegamiShop: true }, "", window.location.href);
     } else if (hasShopMarker && !hasHomeMarker) {
       // We're on shop page but no home marker - this can happen on direct navigation
-      // Replace current state to ensure home is behind
       window.history.replaceState({ tegamiHome: true }, "", "/");
       window.history.pushState({ tegamiShop: true }, "", window.location.href);
     }
     // If both markers exist, history is already set up correctly
-  }, []);
+
+    // 2. CRITICAL: Handle browser back button / mobile back gesture via popstate
+    // When user presses back (browser button, swipe gesture, etc.), popstate fires
+    // We intercept it by checking if we're still on shop page after the navigation
+    // If so, we force a redirect to home
+    let isHandlingPopState = false;
+
+    const handlePopState = () => {
+      // Prevent re-entrant calls
+      if (isHandlingPopState) return;
+
+      // Check if we're on a shop page
+      if (window.location.pathname.startsWith("/shop/")) {
+        isHandlingPopState = true;
+        // Use replaceState to update the history entry to home, then push
+        // This ensures subsequent back buttons also work correctly
+        window.history.replaceState({ tegamiHome: true }, "", "/");
+        router.push("/");
+
+        // Reset flag after navigation
+        setTimeout(() => { isHandlingPopState = false; }, 100);
+      }
+    };
+
+    // Add listener AFTER a short delay to avoid catching our own pushState
+    const timer = setTimeout(() => {
+      window.addEventListener("popstate", handlePopState);
+    }, 100);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!shopId) return;

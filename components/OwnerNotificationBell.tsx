@@ -162,10 +162,10 @@ export function OwnerNotificationBell({ ownerId, iconTint = "#6B7280" }: OwnerNo
 
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
-    // Safety net: refresh full list every minute while owner is looking at it
+    // Safety net: refresh full list every 15 seconds while owner is looking at it
     refreshIntervalRef.current = setInterval(() => {
       loadOwnerNotifications();
-    }, 60000);
+    }, 15000);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
