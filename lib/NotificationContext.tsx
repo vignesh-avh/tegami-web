@@ -78,6 +78,8 @@ let permissionRequested = false;
 let permissionPromise: Promise<NotificationPermission | null> | null = null;
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
+  console.log("🏁 NOTIFICATION PROVIDER COMPONENT RENDERING");
+
   const [ownerUnreadCount, setOwnerUnreadCount] = useState(0);
   const [ownerNotifications, setOwnerNotifications] = useState<OwnerNotification[]>([]);
   const [ownerLoading, setOwnerLoading] = useState(false);
@@ -331,6 +333,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     navigator.serviceWorker.addEventListener('message', handleMessage);
     return () => navigator.serviceWorker.removeEventListener('message', handleMessage);
   }, []);
+
+  // CRITICAL: Synchronous check - runs on EVERY render
+  console.log("🎪 PROVIDER RENDER CHECK: initialized =", initialized, "window =", typeof window !== "undefined");
 
   // Auto-refresh when tab becomes visible
   useEffect(() => {
