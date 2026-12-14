@@ -165,8 +165,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       // Alert for new items even if the push never reached this device
       const seen = seenAlertsRef.current;
       const keyOf = (n: OwnerNotification) => `${n.id}:${n.askCount}`;
-      const fresh = seen && sorted.find(n => !n.read && !seen.has(keyOf(n)));
-      seenAlertsRef.current = new Set([...Array.from(seen ?? []), ...sorted.map(keyOf)]);
+      const fresh = seen && sorted.find(n =>
+        (!n.read || (n.type === "availability_request" && !n.answered)) && !seen.has(keyOf(n))
+      );      seenAlertsRef.current = new Set([...Array.from(seen ?? []), ...sorted.map(keyOf)]);
 
       if (fresh && Date.now() - lastAlertAtRef.current > 20000) {
         lastAlertAtRef.current = Date.now();
