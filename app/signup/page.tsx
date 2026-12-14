@@ -364,7 +364,16 @@ function SignupContent() {
         </div>
 
         <div className="mt-5 text-center text-[14px] text-[#757575]">
-          Already have an account? <Link href={role === "owner" ? "/owner/login" : "/login"} className="text-[#6200EE] font-bold hover:underline">Log In</Link>
+          Already have an account? <Link
+            href={
+              role === "owner"
+                ? "/owner/login"
+                : callbackUrl
+                  ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                  : "/login"
+            }
+            className="text-[#6200EE] font-bold hover:underline"
+          >Log In</Link>
         </div>
       </div>
     </div>

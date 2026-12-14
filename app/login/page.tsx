@@ -230,7 +230,16 @@ function LoginContent() {
 
         <div className="mt-5 text-center text-[14px] text-[#757575] pb-6">
           Don't have an account?{" "}
-          <Link href={isOwner ? "/owner/signup" : "/signup"} className="text-[#6200EE] font-bold hover:underline">
+          <Link
+            href={
+              isOwner
+                ? "/owner/signup"
+                : callbackUrl
+                  ? `/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`
+                  : "/signup"
+            }
+            className="text-[#6200EE] font-bold hover:underline"
+          >
             Sign Up
           </Link>
         </div>

@@ -111,14 +111,17 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
     const hasHomeMarker = window.history.state?.tegamiHome === true;
     const hasShopMarker = window.history.state?.tegamiShop === true;
 
+    // Capture the real shop URL BEFORE replaceState changes the address bar to "/"
+    const shopUrl = window.location.href;
+
     if (!hasHomeMarker && !hasShopMarker) {
       // First visit to shop page - push home as the previous entry
       window.history.replaceState({ tegamiHome: true }, "", "/");
-      window.history.pushState({ tegamiShop: true }, "", window.location.href);
+      window.history.pushState({ tegamiShop: true }, "", shopUrl);
     } else if (hasShopMarker && !hasHomeMarker) {
       // We're on shop page but no home marker - this can happen on direct navigation
       window.history.replaceState({ tegamiHome: true }, "", "/");
-      window.history.pushState({ tegamiShop: true }, "", window.location.href);
+      window.history.pushState({ tegamiShop: true }, "", shopUrl);
     }
     // If both markers exist, history is already set up correctly
 
@@ -787,7 +790,10 @@ function ReviewsSection({
                 )
               ) : (
                 <button
-                  onClick={() => { window.location.href = "/login"; }}
+                  onClick={() => {
+                    const currentUrl = window.location.pathname + window.location.search;
+                    window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
+                  }}
                   className="w-full bg-[#6200EE] text-white py-2.5 rounded-full text-sm font-bold hover:bg-[#5200D0] transition-colors"
                 >
                   Login to Write a Review
