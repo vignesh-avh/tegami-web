@@ -201,22 +201,18 @@ useEffect(() => {
       const tableNum = parseInt(tableParam, 10);
       if (!isNaN(tableNum) && tableNum >= 1) {
         setTableNumber(tableNum);
-        // Persist in localStorage so it survives navigation
+        // Persist in localStorage so it survives page refreshes during QR session
         if (typeof window !== "undefined") {
           localStorage.setItem(`table_number_${shopId}`, tableParam);
         }
       }
     } else {
-      // Check localStorage for previously saved table number
+      // No table param in URL = direct visit (not from QR scan)
+      // Clear any stale table number from previous QR scans
       if (typeof window !== "undefined") {
-        const savedTable = localStorage.getItem(`table_number_${shopId}`);
-        if (savedTable) {
-          const tableNum = parseInt(savedTable, 10);
-          if (!isNaN(tableNum) && tableNum >= 1) {
-            setTableNumber(tableNum);
-          }
-        }
+        localStorage.removeItem(`table_number_${shopId}`);
       }
+      setTableNumber(null);
     }
   }, [searchParams, shopId]);
 

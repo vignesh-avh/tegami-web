@@ -13,6 +13,7 @@ import {
   setupForegroundMessageHandler,
   playNotificationSound,
   preloadNotificationSound,
+  ensureAudioUnlocked,
   handleNotificationClick,
   NotificationPayload,
   isServiceWorkerControlling,
@@ -304,6 +305,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       console.log("🔍 Validating FCM token...");
       await validateAndRefreshFCMToken();
 
+      // Unlock audio for mobile (will activate on first user interaction)
+      ensureAudioUnlocked();
+
+      // Also unlock audio on first user interaction anywhere on page
+      const unlockOnInteraction = () => {
+        ensureAudioUnlocked();
+        document.removeEventListener('click', unlockOnInteraction);
+        document.removeEventListener('touchstart', unlockOnInteraction);
+        document.removeEventListener('touchend', unlockOnInteraction);
+        document.removeEventListener('pointerdown', unlockOnInteraction);
+      };
+      document.addEventListener('click', unlockOnInteraction, { once: true, passive: true });
+      document.addEventListener('touchstart', unlockOnInteraction, { once: true, passive: true });
+      document.addEventListener('touchend', unlockOnInteraction, { once: true, passive: true });
+      document.addEventListener('pointerdown', unlockOnInteraction, { once: true, passive: true });
+
       // Set up foreground message handler
       console.log("📡 Setting up foreground message handler...");
       const unsubscribe = await setupForegroundMessageHandler((payload) => {
@@ -368,9 +385,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
         (window as any).testNotificationSound = () => {
           console.log("🧪 MANUAL TEST: Playing notification sound");
-          const audio = new Audio("/sounds/av_loud_order_bell.mp3");
-          audio.volume = 1.0;
-          audio.play().catch(e => console.error("Sound play failed:", e));
+          import("@/lib/notifications").then(({ playNotificationSound }) => {
+            playNotificationSound(true);
+          });
         };
 
       // Also set up testFCMToken and checkSWMessages synchronously

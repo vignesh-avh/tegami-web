@@ -546,35 +546,56 @@ export function playNotificationSound(isHighPriority: boolean = false) {
       // Reset to start in case it was played before
       audio.currentTime = 0;
 
-      const playPromise = audio.play();
-      if (playPromise !== undefined) {
-        await playPromise;
-        console.log("🔊 Notification sound played successfully", isHighPriority ? "(high priority)" : "");
+      // Mobile: Try to play with user gesture if needed
+      const attemptPlay = async () => {
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          await playPromise;
+          console.log("🔊 Notification sound played successfully", isHighPriority ? "(high priority)" : "");
+          return true;
+        }
+        return false;
+      };
+
+      const played = await attemptPlay();
+
+      if (!played) {
+        console.warn("Could not play notification sound (autoplay blocked)");
+        // Try to play on next user interaction
+        const playOnInteraction = async () => {
+          audio.currentTime = 0;
+          try {
+            await audio.play();
+            console.log("🔊 Notification sound played on interaction");
+          } catch (e2) {
+            console.warn("Still couldn't play sound on interaction:", e2);
+          }
+          document.removeEventListener("click", playOnInteraction);
+          document.removeEventListener("keydown", playOnInteraction);
+          document.removeEventListener("touchstart", playOnInteraction);
+          document.removeEventListener("touchend", playOnInteraction);
+        };
+        document.addEventListener("click", playOnInteraction, { once: true, passive: true });
+        document.addEventListener("keydown", playOnInteraction, { once: true, passive: true });
+        document.addEventListener("touchstart", playOnInteraction, { once: true, passive: true });
+        document.addEventListener("touchend", playOnInteraction, { once: true, passive: true });
       }
     };
 
     playAudio().catch(e => {
-      console.warn("Could not play notification sound (autoplay blocked):", e);
-      // Try to play on next user interaction
-      const playOnInteraction = async () => {
-        audio.currentTime = 0;
-        try {
-          await audio.play();
-          console.log("🔊 Notification sound played on interaction");
-        } catch (e2) {
-          console.warn("Still couldn't play sound on interaction:", e2);
-        }
-        document.removeEventListener("click", playOnInteraction);
-        document.removeEventListener("keydown", playOnInteraction);
-        document.removeEventListener("touchstart", playOnInteraction);
-      };
-      document.addEventListener("click", playOnInteraction, { once: true, passive: true });
-      document.addEventListener("keydown", playOnInteraction, { once: true, passive: true });
-      document.addEventListener("touchstart", playOnInteraction, { once: true, passive: true });
+      console.warn("Notification sound error:", e);
     });
   } catch (e) {
     console.warn("Notification sound error:", e);
   }
+}
+
+// Force play sound with unlock (call after user interaction)
+export function unlockAudioPlayback() {
+  if (typeof window === "undefined") return;
+  const audio = getNotificationAudio();
+  audio.currentTime = 0;
+  return audio.play().catch(e => console.warn("Unlock failed:", e));
 }
 
 // Preload the audio on first user interaction (helps with autoplay policy)
@@ -586,11 +607,27 @@ export function preloadNotificationSound() {
     document.removeEventListener("click", initAudio);
     document.removeEventListener("keydown", initAudio);
     document.removeEventListener("touchstart", initAudio);
+    document.removeEventListener("touchend", initAudio);
   };
 
+  // Add multiple event types for better mobile coverage
   document.addEventListener("click", initAudio, { once: true, passive: true });
   document.addEventListener("keydown", initAudio, { once: true, passive: true });
   document.addEventListener("touchstart", initAudio, { once: true, passive: true });
+  document.addEventListener("touchend", initAudio, { once: true, passive: true });
+  document.addEventListener("pointerdown", initAudio, { once: true, passive: true });
+}
+
+// Force unlock audio on any user interaction (call from components)
+export function ensureAudioUnlocked() {
+  if (typeof window === "undefined") return;
+  const audio = getNotificationAudio();
+  audio.currentTime = 0;
+  audio.play().then(() => {
+    console.log("🔓 Audio unlocked via user interaction");
+  }).catch(() => {
+    // Ignore - will retry on next interaction
+  });
 }
 
 // Add a test function to manually trigger sound
