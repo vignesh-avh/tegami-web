@@ -273,9 +273,22 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
     try {
       console.log("🚀 ===== INITIALIZING PUSH NOTIFICATIONS =====");
+      console.log("📱 User Agent:", navigator.userAgent);
+      console.log("📱 Notification.permission:", Notification.permission);
+      console.log("📱 navigator.serviceWorker:", !!navigator.serviceWorker);
+      console.log("📱 navigator.onLine:", navigator.onLine);
 
       // Preload notification sound on first user interaction
       preloadNotificationSound();
+
+      // IMMEDIATELY register service worker (even before permission)
+      console.log("📦 Registering service worker...");
+      const registration = await registerServiceWorker();
+      if (!registration) {
+        console.warn("❌ Service worker registration failed");
+      } else {
+        console.log("✅ Service worker registered:", registration.scope);
+      }
 
       // Request permission and get FCM token
       console.log("🔐 Requesting notification permission...");
@@ -283,23 +296,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
       // Check permission again after request
       if (Notification.permission !== "granted") {
-        console.warn("❌ Notification permission not granted, skipping FCM setup");
+        console.warn("❌ Notification permission not granted");
         console.warn("👉 User must allow notifications in browser settings");
-        // Still register SW for potential future permission grant
-        await registerServiceWorker();
         setInitialized(true);
         return;
       }
 
       console.log("✅ Notification permission granted");
-
-      // Register service worker
-      const registration = await registerServiceWorker();
-      if (!registration) {
-        console.warn("❌ Service worker registration failed, notifications may not work in background");
-      } else {
-        console.log("✅ Service worker registered:", registration.scope);
-      }
 
       // Validate and refresh FCM token on initialization
       console.log("🔍 Validating FCM token...");

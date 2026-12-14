@@ -331,13 +331,18 @@ export function sortNotifications(notifications: OwnerNotification[]): OwnerNoti
 // ============================================
 
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
-  if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
+  if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+    console.warn("❌ Service Worker not supported in this browser");
+    return null;
+  }
 
   try {
+    console.log("📦 Registering service worker...");
+
     // Check if already registered
     const existingRegistration = await navigator.serviceWorker.getRegistration("/firebase-messaging-sw.js");
     if (existingRegistration) {
-      console.log("Service Worker already registered:", existingRegistration.scope);
+      console.log("✅ Service Worker already registered:", existingRegistration.scope);
       // Update to latest version
       await existingRegistration.update();
       return existingRegistration;
@@ -346,15 +351,20 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
     const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js", {
       scope: "/"
     });
-    console.log("Service Worker registered:", registration.scope);
+    console.log("✅ Service Worker registered:", registration.scope);
 
     // Wait for service worker to be ready
     await navigator.serviceWorker.ready;
-    console.log("Service Worker is ready");
+    console.log("✅ Service Worker is ready and controlling:", !!navigator.serviceWorker.controller);
+
+    // Listen for service worker messages
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      console.log("📨 SW Message:", event.data);
+    });
 
     return registration;
   } catch (e) {
-    console.error("Service Worker registration failed:", e);
+    console.error("❌ Service Worker registration failed:", e);
     return null;
   }
 }
@@ -429,6 +439,10 @@ export async function getOrInitializeFirebaseApp() {
 export async function setupForegroundMessageHandler(onMessage: (payload: NotificationPayload) => void) {
   if (typeof window === "undefined") return;
 
+  console.log("🔥 Setting up foreground message handler...");
+  console.log("📱 Window exists:", !!window);
+  console.log("📱 Document hidden:", document.hidden);
+
   // Check if Firebase config exists - LOG ACTUAL VALUES for debugging
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
   const vapidKey = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
@@ -472,6 +486,7 @@ export async function setupForegroundMessageHandler(onMessage: (payload: Notific
     const app = await getOrInitializeFirebaseApp();
     const messaging = getMessaging(app);
     console.log("✅ Firebase messaging initialized successfully");
+    console.log("📱 FCM onMessage handler attached");
 
     return fcmOnMessage(messaging, (payload: any) => {
       console.log("🎯 ===== FOREGROUND MESSAGE RECEIVED =====");
