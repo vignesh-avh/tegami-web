@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   getUserIdFromToken,
   getToken,
+  getUserRoleFromToken,
   getShopDetails,
   getOwnerReviews,
   respondToReview,
@@ -100,13 +101,16 @@ export default function OwnerProfilePage() {
   const ownerId = getUserIdFromToken();
   const token = getToken();
 
-  useEffect(() => {
-    if (!ownerId && !token) {
-      router.push("/owner/login");
-      return;
-    }
+useEffect(() => {
+  // Role-based guard: only owners may view this page.
+  // Uses the base64url-safe helper, so it works with the backend's JWT format.
+  const role = getUserRoleFromToken();
+  if (role !== "owner") {
+    router.replace("/owner/login");
+    return;
+  }
 
-    const loadAll = async () => {
+  const loadAll = async () => {
       try {
         const [shopRes, descRes] = await Promise.all([
           getShopDetails(ownerId || ""),

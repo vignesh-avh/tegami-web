@@ -1,12 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getUserIdFromToken, addShop } from "../../../lib/api";
+import { getUserIdFromToken, getUserRoleFromToken, addShop } from "../../../lib/api";
 
 export default function OnboardingScreen() {
   const router = useRouter();
   const ownerId = getUserIdFromToken();
+
+  const [authChecking, setAuthChecking] = useState(true);
+
+  // Auth guard: onboarding is only for logged-in owners.
+  useEffect(() => {
+    const role = getUserRoleFromToken();
+    if (role !== "owner") {
+      router.replace("/owner/login");
+      return;
+    }
+    setAuthChecking(false);
+  }, [router]);
 
   const [shopName, setShopName] = useState("");
   const [mobileNumber, setMobileNumber] = useState("");
@@ -101,6 +113,14 @@ export default function OnboardingScreen() {
       setSubmitError("We couldn't save your shop details. Please try again.");
     }
   };
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#F5F5F5] flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F5F5F5] flex justify-center py-10 md:py-16 px-6 font-sans">

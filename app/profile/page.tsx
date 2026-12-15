@@ -17,13 +17,14 @@ export default function ProfileDashboardPage() {
   // Mock Level Info (you can update this with actual API response if you add it)
   const levelInfo = { level: 2, level_name: "Local Finder", progress: 0.6, posts: 5, views: 30, likes: 5 };
 
-  useEffect(() => {
-    if (!userId) {
-      // Preserve current URL for redirect after login
-      const currentUrl = window.location.pathname + window.location.search;
-      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
-      return;
-    }
+useEffect(() => {
+  if (!userId) {
+    // Preserve current URL for redirect after login.
+    // Use replace so after successful login, back exits (doesn't land on /login).
+    const currentUrl = window.location.pathname + window.location.search;
+    router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
+    return;
+  }
     
     const fetchData = async () => {
       try {

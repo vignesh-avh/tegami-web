@@ -1179,6 +1179,7 @@ function ProductCarouselCard({
   shopId: string;
   tableNumber?: number;
 }) {
+  const router = useRouter();
   const [showZoomedImage, setShowZoomedImage] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [zoomScale, setZoomScale] = useState(1);
@@ -1219,7 +1220,7 @@ function ProductCarouselCard({
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
       const currentUrl = window.location.pathname + window.location.search;
-      window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
+      router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     addItem(userId, (fullProduct ?? product) as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports, tableNumber || undefined);
@@ -1230,7 +1231,7 @@ function ProductCarouselCard({
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
       const currentUrl = window.location.pathname + window.location.search;
-      window.location.href = `/login?callbackUrl=${encodeURIComponent(currentUrl)}`;
+      router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     if (!canAsk) return;
@@ -1470,7 +1471,7 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
       const currentUrl = window.location.pathname + window.location.search;
-      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
+      router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     const pName = product.name || (product as any).product_name || "Item";
@@ -1482,7 +1483,7 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
     if (!userId) {
       // Preserve current URL with shopId and table parameter for redirect after login
       const currentUrl = window.location.pathname + window.location.search;
-      router.push(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
+      router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
     if (!canAsk) return;

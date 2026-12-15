@@ -53,36 +53,46 @@ export const clearToken = () => {
   }
 };
 
+// Decodes a JWT payload safely whether the token uses base64url (-/_) or standard base64 (+//),
+// and whether padding is present or not.
+const decodeJwtPayload = (token: string): any | null => {
+  try {
+    const part = token.split(".")[1];
+    if (!part) return null;
+    let base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    // Add base64 padding if missing (length must be a multiple of 4)
+    const pad = (4 - (base64.length % 4)) % 4;
+    if (pad) base64 += "=".repeat(pad);
+    return JSON.parse(atob(base64));
+  } catch {
+    return null;
+  }
+};
+
 export const getUserIdFromToken = () => {
   const token = getToken();
   if (!token) return null;
-  try {
-    const payload = JSON.parse(atob(token.split(".")[1]));
-    return payload.sub;
-  } catch { return null; }
+  const payload = decodeJwtPayload(token);
+  return payload?.sub ?? null;
 };
 
 export const getUserNameFromToken = (): string | null => {
   const token = getToken();
   if (!token) return null;
-  try {
-    const base64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(base64));
-    for (const k of ["name", "username", "user_name", "full_name", "given_name", "preferred_username"]) {
-      if (typeof payload[k] === "string" && payload[k].trim()) return payload[k].trim();
-    }
-    console.log("JWT claims available:", Object.keys(payload));
-  } catch {}
+  const payload = decodeJwtPayload(token);
+  if (!payload) return null;
+  for (const k of ["name", "username", "user_name", "full_name", "given_name", "preferred_username"]) {
+    if (typeof payload[k] === "string" && payload[k].trim()) return payload[k].trim();
+  }
+  console.log("JWT claims available:", Object.keys(payload));
   return null;
 };
 
 export const getUserRoleFromToken = () => {
   const token = getToken();
   if (!token) return null;
-  try {
-    const payload = JSON.parse(atob(token.split(".")[1]));
-    return payload.role;
-  } catch { return null; }
+  const payload = decodeJwtPayload(token);
+  return payload?.role ?? null;
 };
 
 export const loginUser = async (data: LoginRequest) => {

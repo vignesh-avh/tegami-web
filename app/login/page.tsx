@@ -4,32 +4,27 @@ import { useState, Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { GoogleLogin } from "@react-oauth/google";
-import { loginUser, forgotPasswordAPI, googleAuth } from "../../lib/api";
+import { loginUser, forgotPasswordAPI, googleAuth, getUserRoleFromToken } from "../../lib/api";
 
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isOwner = searchParams.get("role") === "owner";
   const callbackUrl = searchParams.get("callbackUrl") || "";
+  const [authChecking, setAuthChecking] = useState(true);
 
   // Auth guard: redirect if already logged in
   useEffect(() => {
-    const token = localStorage.getItem("av_access_token");
-    if (token) {
-      try {
-        const payload = JSON.parse(atob(token.split(".")[1]));
-        if (isOwner && payload.role === "owner") {
-          router.replace("/owner");
-        } else if (!isOwner && payload.role === "customer") {
-          // Redirect to callback URL if present, otherwise home
-          if (callbackUrl) {
-            router.replace(callbackUrl);
-          } else {
-            router.replace("/");
-          }
-        }
-      } catch {}
+    const role = getUserRoleFromToken();
+    if (isOwner && role === "owner") {
+      router.replace("/owner");
+      return;
     }
+    if (!isOwner && role === "customer") {
+      router.replace(callbackUrl || "/");
+      return;
+    }
+    setAuthChecking(false);
   }, [router, isOwner, callbackUrl]);
 
   const [email, setEmail] = useState("");
@@ -98,6 +93,14 @@ function LoginContent() {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
     </svg>
   );
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#F5F5F5] flex items-center justify-center">
+        <div className="w-10 h-10 border-4 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div>
+      </div>
+    );
+  }
 
   if (showForgot) {
     return (
@@ -228,21 +231,22 @@ function LoginContent() {
           />
         </div>
 
-        <div className="mt-5 text-center text-[14px] text-[#757575] pb-6">
-          Don't have an account?{" "}
-          <Link
-            href={
-              isOwner
-                ? "/owner/signup"
-                : callbackUrl
-                  ? `/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`
-                  : "/signup"
-            }
-            className="text-[#6200EE] font-bold hover:underline"
-          >
-            Sign Up
-          </Link>
-        </div>
+<div className="mt-5 text-center text-[14px] text-[#757575] pb-6">
+  Don't have an account?{" "}
+  <Link
+    href={
+      isOwner
+        ? "/owner/signup"
+        : callbackUrl
+          ? `/signup?callbackUrl=${encodeURIComponent(callbackUrl)}`
+          : "/signup"
+    }
+    replace
+    className="text-[#6200EE] font-bold hover:underline"
+  >
+    Sign Up
+  </Link>
+</div>
       </div>
     </div>
   );
