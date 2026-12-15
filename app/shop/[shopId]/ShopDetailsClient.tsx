@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, memo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   recordShopView,
@@ -57,30 +57,38 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
     zoomStateRef.current = { scale: zoomScale, pos: zoomPos };
   }, [zoomScale, zoomPos]);
 
-  // Native wheel handler for zoom modal
+  // Native wheel handler for zoom modal - optimized to prevent layout thrashing
   useEffect(() => {
     if (!showBannerZoom) return;
     const el = containerRef.current;
     if (!el) return;
+    let frameId: number;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const cx = e.clientX - rect.left - rect.width / 2;
-      const cy = e.clientY - rect.top - rect.height / 2;
-      const { scale, pos } = zoomStateRef.current;
-      const delta = e.deltaY > 0 ? -0.25 : 0.25;
-      const newScale = Math.max(1, Math.min(4, scale + delta));
-      if (newScale === scale) return;
-      if (newScale === 1) {
-        setZoomScale(1); setZoomPos({ x: 0, y: 0 });
-      } else {
-        const r = newScale / scale;
-        setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
-        setZoomScale(newScale);
-      }
+      // Use requestAnimationFrame to batch DOM reads/writes
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left - rect.width / 2;
+        const cy = e.clientY - rect.top - rect.height / 2;
+        const { scale, pos } = zoomStateRef.current;
+        const delta = e.deltaY > 0 ? -0.25 : 0.25;
+        const newScale = Math.max(1, Math.min(4, scale + delta));
+        if (newScale === scale) return;
+        if (newScale === 1) {
+          setZoomScale(1); setZoomPos({ x: 0, y: 0 });
+        } else {
+          const r = newScale / scale;
+          setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
+          setZoomScale(newScale);
+        }
+      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(frameId);
+    };
   }, [showBannerZoom]);
 
   const syncIntervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -280,8 +288,9 @@ useEffect(() => {
       } catch (e) {}
     };
 
-    syncShop(); // refresh right away instead of waiting 4s for the first sync
-    syncIntervalRef.current = setInterval(syncShop, 4000);
+    syncShop(); // refresh right away instead of waiting for interval
+    // Reduced from 4s to 30s to save CPU/battery - server pushes updates via WebSocket/push notifications instead
+    syncIntervalRef.current = setInterval(syncShop, 30000);
 
     return () => {
       if (syncIntervalRef.current) clearInterval(syncIntervalRef.current);
@@ -1166,7 +1175,7 @@ function ProductCarousel({
   );
 }
 
-function ProductCarouselCard({
+function ProductCarouselCardComponent({
   product,
   shop,
   userId,
@@ -1386,9 +1395,10 @@ function ProductCarouselCard({
     </>
   );
 }
+const ProductCarouselCard = memo(ProductCarouselCardComponent);
 
 // --- PRODUCT CARD COMPONENT (for main grid) ---
-function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number }) {
+function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number }) {
   const router = useRouter();
   const daysSinceUpdate = getDaysSinceUpdate(product.last_updated);
   const isOutOfStock = !product.inStock;
@@ -1418,25 +1428,33 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
     if (!showZoomedImage) return;
     const el = containerRef.current;
     if (!el) return;
+    let frameId: number;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const cx = e.clientX - rect.left - rect.width / 2;
-      const cy = e.clientY - rect.top - rect.height / 2;
-      const { scale, pos } = zoomStateRef.current;
-      const delta = e.deltaY > 0 ? -0.25 : 0.25;
-      const newScale = Math.max(1, Math.min(4, scale + delta));
-      if (newScale === scale) return;
-      if (newScale === 1) {
-        setZoomScale(1); setZoomPos({ x: 0, y: 0 });
-      } else {
-        const r = newScale / scale;
-        setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
-        setZoomScale(newScale);
-      }
+      // Use requestAnimationFrame to batch DOM reads/writes
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left - rect.width / 2;
+        const cy = e.clientY - rect.top - rect.height / 2;
+        const { scale, pos } = zoomStateRef.current;
+        const delta = e.deltaY > 0 ? -0.25 : 0.25;
+        const newScale = Math.max(1, Math.min(4, scale + delta));
+        if (newScale === scale) return;
+        if (newScale === 1) {
+          setZoomScale(1); setZoomPos({ x: 0, y: 0 });
+        } else {
+          const r = newScale / scale;
+          setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
+          setZoomScale(newScale);
+        }
+      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(frameId);
+    };
   }, [showZoomedImage]);
 
   useEffect(() => {
@@ -1746,3 +1764,4 @@ function ShopProductCard({ product, shop, userId, shopId, tableNumber }: { produ
     </>
   );
 }
+const ShopProductCard = memo(ShopProductCardComponent);

@@ -3,7 +3,7 @@
 import { HomeProduct } from "../lib/types";
 import ProductCard from "./ProductCard";
 import Link from "next/link";
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback, memo } from "react";
 
 interface ProductSectionProps {
   title: string;
@@ -17,19 +17,27 @@ interface ProductSectionProps {
   viewsResetDate?: string | null;
 }
 
-export default function ProductSection({
+// Memoize the section to prevent re-renders when parent re-renders
+const ProductSection = memo(function ProductSection({
   title, description, products, sectionType, seeAllLink,
   isLoading = false, isPaginating = false, onLoadMore, viewsResetDate
 }: ProductSectionProps) {
   const [showTooltip, setShowTooltip] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const loadMoreCalledRef = useRef(false);
 
-  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    // Throttle scroll handler to avoid layout thrashing
+    if (loadMoreCalledRef.current) return;
+
     const target = e.currentTarget;
     if (target.scrollWidth - target.scrollLeft - target.clientWidth < 100 && !isPaginating && !isLoading) {
+      loadMoreCalledRef.current = true;
       onLoadMore?.();
+      // Reset after a short delay to allow next load
+      setTimeout(() => { loadMoreCalledRef.current = false; }, 1000);
     }
-  };
+  }, [isPaginating, isLoading, onLoadMore]);
 
   // Match Android: DEALS and EXTENDED sections are hidden when empty
   // TRENDING and BEST_PRICE show empty state
@@ -63,7 +71,7 @@ export default function ProductSection({
           </div>
           <p className="text-[12px] text-gray-500 mt-0.5">{description}</p>
         </div>
-        <Link href={seeAllLink} className="text-[12px] font-semibold text-[#6200EE] mb-1">
+        <Link href={seeAllLink} className="text-[12px] font-semibold text-[#6200EE] mb-1 touch-action-manipulation">
           See All
         </Link>
       </div>
@@ -94,7 +102,7 @@ export default function ProductSection({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2"
+          className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 touch-action-manipulation"
         >
           {products.map(p => (
             <ProductCard key={p._id} product={p} sectionType={sectionType} />
@@ -108,4 +116,6 @@ export default function ProductSection({
       )}
     </div>
   );
-}
+});
+
+export default ProductSection;

@@ -629,11 +629,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("notification_update", handleCustomEvent);
   }, [loadOwnerNotifications]);
 
-  // Periodic refresh (every 15 seconds for faster updates)
+  // Periodic refresh (every 60 seconds - reduced from 15s to save CPU/battery)
   useEffect(() => {
     const interval = setInterval(() => {
       loadOwnerNotifications();
-    }, 15000);
+    }, 60000);
 
     return () => clearInterval(interval);
   }, [loadOwnerNotifications]);

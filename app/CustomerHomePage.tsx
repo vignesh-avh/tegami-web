@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useRef, memo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getDeals, getTrendingProducts, getBestPriceProducts, getExtendedDeals, getNearbyShops, getUserRoleFromToken, getUserDetails, recordConsent, getUserIdFromToken, applyReferral, skipReferral } from "../lib/api";
@@ -12,7 +12,9 @@ import LiveFindsSection from "../components/LiveFindsSection";
 import BottomNav from "../components/BottomNav";
 import ProfileSidebar from "../components/ProfileSidebar";
 import InstallAppBanner from "../components/InstallAppBanner";
+
 const FALLBACK_LOCATION = { lat: 17.3850, lng: 78.4867 };
+const ITEMS_LIMIT = 8;
 
 type LatLng = { lat: number; lng: number };
 
@@ -73,8 +75,54 @@ async function reverseGeocode(lat: number, lng: number): Promise<string | null> 
 
   return null;
 }
+
 // Same rotating placeholders as Android SearchSection
 const SEARCH_PLACEHOLDERS = ["Search for products near you", "Search bananas", "Search what's nearby"];
+
+// Memoized shop item to prevent re-renders
+const PopularShopItem = memo(function PopularShopItem({ shop }: { shop: Shop }) {
+  return (
+    <Link href={`/shop/${shop._id}`} className="block w-[220px] flex-shrink-0 touch-action-manipulation">
+      <div className="bg-white rounded-[16px] shadow-sm border border-gray-100 p-3 flex items-center">
+        <div className="w-10 h-10 rounded-full bg-[#F3F4F6] flex items-center justify-center mr-3 shrink-0">
+          <svg className="w-5 h-5 text-black" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>
+        </div>
+        <div className="overflow-hidden">
+          <p className="text-[14px] font-bold text-black truncate">{shop.name}</p>
+          <div className="flex items-center text-[12px] text-gray-500 mt-0.5">
+            <span>{shop.distance && shop.distance < 1 ? `${(shop.distance * 1000).toFixed(0)} mts` : `${shop.distance?.toFixed(1)} km`}</span>
+            <span className="mx-1">•</span>
+            <span className="text-[#018786] font-medium">{shop.total_views || 0} views</span>
+          </div>
+        </div>
+      </div>
+    </Link>
+  );
+});
+
+// Memoized cart item preview
+const CartItemPreview = memo(function CartItemPreview({ item, idx, onRemove }: { item: CartItem; idx: number; onRemove: (e: React.MouseEvent) => void }) {
+  return (
+    <div key={`${item.shop_id}_${item.product_id}_${idx}`} className="relative w-9 h-9 shrink-0">
+       <div className="w-9 h-9 rounded-full bg-white border border-gray-200 overflow-hidden shadow-sm">
+         {item.image_url ? (
+           <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" loading="lazy" decoding="async" />
+         ) : (
+           <div className="w-full h-full bg-gray-100 flex items-center justify-center">
+             <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+           </div>
+         )}
+       </div>
+       {/* Remove Button */}
+       <button
+         onClick={onRemove}
+         className="absolute -top-1 -right-1 w-4 h-4 bg-[#B00020] rounded-full border border-white flex items-center justify-center cursor-pointer touch-action-manipulation"
+       >
+         <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M6 18L18 6M6 6l12 12"></path></svg>
+       </button>
+    </div>
+  );
+});
 
 export default function CustomerHomePage() {
   const router = useRouter();
@@ -92,7 +140,6 @@ export default function CustomerHomePage() {
   const [popularShops, setPopularShops] = useState<Shop[]>([]);
 
   // Pagination States
-  const ITEMS_LIMIT = 8;
   const [dealsSkip, setDealsSkip] = useState(0);
   const [trendingSkip, setTrendingSkip] = useState(0);
   const [bestPriceSkip, setBestPriceSkip] = useState(0);
@@ -127,6 +174,11 @@ export default function CustomerHomePage() {
   const [referralCode, setReferralCode] = useState("");
   const [referralLoading, setReferralLoading] = useState(false);
 
+  // Search placeholder rotation - use ref to avoid re-renders
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const placeholderRef = useRef(placeholderIndex);
+  placeholderRef.current = placeholderIndex;
+
   // Remember that the customer has seen the Home page in this tab
   useEffect(() => {
     try {
@@ -134,11 +186,67 @@ export default function CustomerHomePage() {
     } catch (e) {}
   }, []);
 
-  // Search placeholder rotation (Android: every 3 seconds)
-  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  // Search placeholder rotation - reduced to 5 seconds to save CPU
   useEffect(() => {
-    const t = setInterval(() => setPlaceholderIndex(i => (i + 1) % SEARCH_PLACEHOLDERS.length), 3000);
+    const t = setInterval(() => setPlaceholderIndex(i => (i + 1) % SEARCH_PLACEHOLDERS.length), 5000);
     return () => clearInterval(t);
+  }, []);
+
+  const fetchData = useCallback(async (latitude: number, longitude: number, category?: string, attempt = 0) => {
+    setLoading(true);
+
+    // Reset pagination on fresh load (e.g., category change or location change)
+    setDealsSkip(0);
+    setTrendingSkip(0);
+    setBestPriceSkip(0);
+    setExtendedSkip(0);
+    setDealsHasMore(true);
+    setTrendingHasMore(true);
+    setBestPriceHasMore(true);
+    setExtendedHasMore(true);
+
+    let failed = false as boolean;
+    let retrying = false as boolean;
+    try {
+      const [d, t, b, e, s] = await Promise.all([
+        getDeals(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
+        getTrendingProducts(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
+        getBestPriceProducts(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
+        getExtendedDeals(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
+        getNearbyShops(latitude, longitude, category).catch(() => { failed = true; return null; })
+      ]);
+      // Helper to remove duplicates from the array based on _id
+      const dedupe = (list: any[]) => {
+        if (!list) return [];
+        return Array.from(new Map(list.map(item => [item._id, item])).values());
+      };
+
+      setDeals(dedupe(d.products));
+      setTrending(dedupe(t.products));
+      setBestPrice(dedupe(b.products));
+      setExtended(dedupe(e.products));
+      if (s && s.shops) {
+        // Dedupe shops by _id so React keys are unique
+        const uniqueShops = Array.from(new Map(s.shops.map((sh: Shop) => [sh._id, sh])).values());
+        setPopularShops(uniqueShops);
+      }
+
+      // Check if there are more items to load
+      if (!d.products || d.products.length < ITEMS_LIMIT) setDealsHasMore(false);
+      if (!t.products || t.products.length < ITEMS_LIMIT) setTrendingHasMore(false);
+      if (!b.products || b.products.length < ITEMS_LIMIT) setBestPriceHasMore(false);
+      if (!e.products || e.products.length < ITEMS_LIMIT) setExtendedHasMore(false);
+
+      // If something failed, try again (up to 2 more times)
+      if (failed && attempt < 2) {
+        retrying = true;
+        setTimeout(() => fetchData(latitude, longitude, category, attempt + 1), 2000);
+      }
+    } catch (err) {
+      console.error("Failed to fetch data", err);
+    } finally {
+      if (!retrying) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -252,74 +360,17 @@ export default function CustomerHomePage() {
     };
 
     initialize();
-  }, [router]);
+  }, [router, fetchData]);
 
-  const fetchData = async (latitude: number, longitude: number, category?: string, attempt = 0) => {
-    setLoading(true);
-
-    // Reset pagination on fresh load (e.g., category change or location change)
-    setDealsSkip(0);
-    setTrendingSkip(0);
-    setBestPriceSkip(0);
-    setExtendedSkip(0);
-    setDealsHasMore(true);
-    setTrendingHasMore(true);
-    setBestPriceHasMore(true);
-    setExtendedHasMore(true);
-
-    let failed = false as boolean;
-    let retrying = false as boolean;
-    try {
-      const [d, t, b, e, s] = await Promise.all([
-        getDeals(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
-        getTrendingProducts(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
-        getBestPriceProducts(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
-        getExtendedDeals(latitude, longitude, category, ITEMS_LIMIT, 0).catch(() => { failed = true; return { products: [] }; }),
-        getNearbyShops(latitude, longitude, category).catch(() => { failed = true; return null; })
-      ]);
-      // Helper to remove duplicates from the array based on _id
-      const dedupe = (list: any[]) => {
-        if (!list) return [];
-        return Array.from(new Map(list.map(item => [item._id, item])).values());
-      };
-
-      setDeals(dedupe(d.products));
-      setTrending(dedupe(t.products));
-      setBestPrice(dedupe(b.products));
-      setExtended(dedupe(e.products));
-      if (s && s.shops) {
-        // Dedupe shops by _id so React keys are unique
-        const uniqueShops = Array.from(new Map(s.shops.map((sh: Shop) => [sh._id, sh])).values());
-        setPopularShops(uniqueShops);
-      }
-
-      // Check if there are more items to load
-      if (!d.products || d.products.length < ITEMS_LIMIT) setDealsHasMore(false);
-      if (!t.products || t.products.length < ITEMS_LIMIT) setTrendingHasMore(false);
-      if (!b.products || b.products.length < ITEMS_LIMIT) setBestPriceHasMore(false);
-      if (!e.products || e.products.length < ITEMS_LIMIT) setExtendedHasMore(false);
-
-      // If something failed, try again (up to 2 more times)
-      if (failed && attempt < 2) {
-        retrying = true;
-        setTimeout(() => fetchData(latitude, longitude, category, attempt + 1), 2000);
-      }
-    } catch (err) {
-      console.error("Failed to fetch data", err);
-    } finally {
-      if (!retrying) setLoading(false);
-    }
-  };
-
-  const handleCategorySelect = (category: string) => {
+  const handleCategorySelect = useCallback((category: string) => {
     setSelectedCategory(category);
     if (coords) {
       fetchData(coords.lat, coords.lng, category === "All" ? undefined : category);
     }
-  };
+  }, [coords, fetchData]);
 
   // --- PAGINATION LOAD MORE FUNCTIONS ---
-  const loadMoreDeals = async () => {
+  const loadMoreDeals = useCallback(async () => {
     if (!coords || dealsPaginating || !dealsHasMore) return;
     setDealsPaginating(true);
     try {
@@ -336,9 +387,9 @@ export default function CustomerHomePage() {
         setDealsHasMore(false);
       }
     } catch (e) {} finally { setDealsPaginating(false); }
-  };
+  }, [coords, dealsPaginating, dealsHasMore, dealsSkip, selectedCategory]);
 
-  const loadMoreTrending = async () => {
+  const loadMoreTrending = useCallback(async () => {
     if (!coords || trendingPaginating || !trendingHasMore) return;
     setTrendingPaginating(true);
     try {
@@ -354,9 +405,9 @@ export default function CustomerHomePage() {
         setTrendingHasMore(false);
       }
     } catch (e) {} finally { setTrendingPaginating(false); }
-  };
+  }, [coords, trendingPaginating, trendingHasMore, trendingSkip, selectedCategory]);
 
-  const loadMoreBestPrice = async () => {
+  const loadMoreBestPrice = useCallback(async () => {
     if (!coords || bestPricePaginating || !bestPriceHasMore) return;
     setBestPricePaginating(true);
     try {
@@ -372,9 +423,9 @@ export default function CustomerHomePage() {
         setBestPriceHasMore(false);
       }
     } catch (e) {} finally { setBestPricePaginating(false); }
-  };
+  }, [coords, bestPricePaginating, bestPriceHasMore, bestPriceSkip, selectedCategory]);
 
-  const loadMoreExtended = async () => {
+  const loadMoreExtended = useCallback(async () => {
     if (!coords || extendedPaginating || !extendedHasMore) return;
     setExtendedPaginating(true);
     try {
@@ -390,28 +441,28 @@ export default function CustomerHomePage() {
         setExtendedHasMore(false);
       }
     } catch (e) {} finally { setExtendedPaginating(false); }
-  };
+  }, [coords, extendedPaginating, extendedHasMore, extendedSkip, selectedCategory]);
   // -------------------------------------
 
-  const handleAcceptConsent = async () => {
+  const handleAcceptConsent = useCallback(async () => {
     setShowConsentDialog(false);
     if (userId) await recordConsent(userId, "location", true);
     window.location.reload();
-  };
+  }, [userId]);
 
-  const handleDenyConsent = () => {
+  const handleDenyConsent = useCallback(() => {
     setShowConsentDialog(false);
     setConsentDenied(true);
-  };
+  }, []);
 
-  const handleRemoveCartItem = (productId: string, e: React.MouseEvent) => {
+  const handleRemoveCartItem = useCallback((productId: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (!userId) return;
     removeItem(userId, productId);
     setCartItems(getCart(userId));
-  };
+  }, [userId]);
 
-  const handleApplyReferral = async () => {
+  const handleApplyReferral = useCallback(async () => {
     if (!userId || !referralCode) return;
     setReferralLoading(true);
     const res = await applyReferral(userId, referralCode);
@@ -422,15 +473,15 @@ export default function CustomerHomePage() {
     } else {
       alert("Invalid code or network error.");
     }
-  };
+  }, [userId, referralCode]);
 
-  const handleSkipReferral = async () => {
+  const handleSkipReferral = useCallback(async () => {
     if (!userId) return;
     setReferralLoading(true);
     await skipReferral(userId);
     setReferralLoading(false);
     setShowReferral(false);
-  };
+  }, [userId]);
 
   if (!roleChecked) {
     return (
@@ -457,8 +508,8 @@ export default function CustomerHomePage() {
               Your current location will be used every time you are on the home page to show products available in your neighborhood. This helps you find the best deals nearby.
             </p>
             <div className="flex space-x-3">
-              <button onClick={handleDenyConsent} className="flex-1 h-10 border border-[#79747E] rounded-full text-[14px] font-medium text-[#6200EE]">Deny</button>
-              <button onClick={handleAcceptConsent} className="flex-1 h-10 bg-[#6200EE] text-white rounded-full text-[14px] font-medium">Agree</button>
+              <button onClick={handleDenyConsent} className="flex-1 h-10 border border-[#79747E] rounded-full text-[14px] font-medium text-[#6200EE] touch-action-manipulation">Deny</button>
+              <button onClick={handleAcceptConsent} className="flex-1 h-10 bg-[#6200EE] text-white rounded-full text-[14px] font-medium touch-action-manipulation">Agree</button>
             </div>
           </div>
         </div>
@@ -481,8 +532,8 @@ export default function CustomerHomePage() {
               <div className="flex justify-center py-2"><div className="w-6 h-6 border-2 border-[#6200EE] border-t-transparent rounded-full animate-spin"></div></div>
             ) : (
               <div className="flex space-x-3">
-                <button onClick={handleSkipReferral} className="flex-1 py-2.5 border border-gray-300 rounded-lg font-bold text-gray-700">Skip</button>
-                <button onClick={handleApplyReferral} className="flex-1 py-2.5 bg-[#6200EE] text-white rounded-lg font-bold">Apply</button>
+                <button onClick={handleSkipReferral} className="flex-1 py-2.5 border border-gray-300 rounded-lg font-bold text-gray-700 touch-action-manipulation">Skip</button>
+                <button onClick={handleApplyReferral} className="flex-1 py-2.5 bg-[#6200EE] text-white rounded-lg font-bold touch-action-manipulation">Apply</button>
               </div>
             )}
           </div>
@@ -500,25 +551,25 @@ export default function CustomerHomePage() {
             </div>
             <div className="flex items-center space-x-3">
               {role && userDetails && (
-                <Link href="/coins" className="flex items-center bg-transparent rounded-full px-1 py-[2px]">
+                <Link href="/coins" className="flex items-center bg-transparent rounded-full px-1 py-[2px] touch-action-manipulation">
                   <div className="w-[28px] h-[28px] rounded-full flex items-center justify-center mr-1.5 shadow-[0_2px_4px_rgba(255,215,0,0.5)]" style={{ background: "linear-gradient(135deg, #FFDF00, #D4AF37)" }}>
                     <span className="text-[12px] font-extrabold text-white">₹</span>
                   </div>
                   <span className="text-[17px] font-bold text-black">{userDetails.coins || 0}</span>
                 </Link>
               )}
-        {!role && <Link href="/owner/login" replace className="text-sm font-bold text-[#6200EE]">Are you an owner?</Link>}              <button
-onClick={() => {
-  if (role) {
-    setIsSidebarOpen(true);
-  } else {
-    // Preserve current URL for redirect after login
-    // Use replace so after successful login, back exits site (doesn't revisit /login)
-    const currentUrl = window.location.pathname + window.location.search;
-    router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
-  }
-}}
-                className="w-[38px] h-[38px] bg-white rounded-full flex items-center justify-center shadow-sm"
+        {!role && <Link href="/owner/login" replace className="text-sm font-bold text-[#6200EE] touch-action-manipulation">Are you an owner?</Link>}              <button
+                onClick={() => {
+                  if (role) {
+                    setIsSidebarOpen(true);
+                  } else {
+                    // Preserve current URL for redirect after login
+                    // Use replace so after successful login, back exits site (doesn't revisit /login)
+                    const currentUrl = window.location.pathname + window.location.search;
+                    router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
+                  }
+                }}
+                className="w-[38px] h-[38px] bg-white rounded-full flex items-center justify-center shadow-sm touch-action-manipulation"
               >
                 <svg className="w-[32px] h-[32px] text-black" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM7.07 18.28c.43-.9 3.05-1.78 4.93-1.78s4.51.88 4.93 1.78C15.57 19.36 13.86 20 12 20s-3.57-.64-4.93-1.72zm11.29-1.45c-1.43-1.74-4.9-2.33-6.36-2.33s-4.93.59-6.36 2.33C4.62 15.49 4 13.82 4 12c0-4.41 3.59-8 8-8s8 3.59 8 8c0 1.82-.62 3.49-1.64 4.83zM12 6c-1.94 0-3.5 1.56-3.5 3.5S10.06 13 12 13s3.5-1.56 3.5-3.5S13.94 6 12 6zm0 5c-.83 0-1.5-.67-1.5-1.5S11.17 8 12 8s1.5.67 1.5 1.5S12.83 11 12 11z"></path></svg>
               </button>
@@ -538,7 +589,7 @@ onClick={() => {
         <div className="sticky top-0 z-50 bg-[#F6F6F6]">
           {/* SEARCH BAR */}
           <div className="px-4 py-1">
-            <div onClick={() => router.push("/shops")} className="bg-[#E0E0E0] rounded-full px-4 h-[44px] flex items-center cursor-pointer">
+            <div onClick={() => router.push("/shops")} className="bg-[#E0E0E0] rounded-full px-4 h-[44px] flex items-center cursor-pointer touch-action-manipulation">
               <svg className="w-[24px] h-[24px] text-black mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
               <div className="flex-1 min-w-0 overflow-hidden h-[20px]">
                 <span key={placeholderIndex} className="block text-[14px] leading-[20px] italic text-[#444444] truncate" style={{ animation: "avPlaceholderIn 0.4s ease-out" }}>{SEARCH_PLACEHOLDERS[placeholderIndex]}</span>
@@ -559,7 +610,7 @@ onClick={() => {
                 {currentAddress === "Locating..." ? "Near you" : currentAddress}
               </span>
               {locationFailed ? (
-                <button onClick={() => window.location.reload()} className="ml-2 text-[13px] font-bold text-[#6200EE] shrink-0">
+                <button onClick={() => window.location.reload()} className="ml-2 text-[13px] font-bold text-[#6200EE] shrink-0 touch-action-manipulation">
                   Retry
                 </button>
               ) : (
@@ -575,7 +626,7 @@ onClick={() => {
                <svg className="w-12 h-12 text-[#6200EE]" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" /></svg>
                <h3 className="text-[16px] font-bold text-black">Location Required</h3>
                <p className="text-[14px] text-gray-500 px-4">We need your location to show products and shops near you. Please agree to continue.</p>
-               <button onClick={() => { setConsentDenied(false); setShowConsentDialog(true); }} className="bg-[#6200EE] text-white h-10 px-6 rounded-full text-[14px] font-medium">Agree</button>
+               <button onClick={() => { setConsentDenied(false); setShowConsentDialog(true); }} className="bg-[#6200EE] text-white h-10 px-6 rounded-full text-[14px] font-medium touch-action-manipulation">Agree</button>
              </div>
           ) : !coords ? (
             <div className="flex justify-center py-10">
@@ -632,23 +683,9 @@ onClick={() => {
                   <div className="px-4 mb-3">
                     <h3 className="text-[18px] font-bold text-black">Popular Shops Near You</h3>
                   </div>
-                  <div className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2">
+                  <div className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 touch-action-manipulation">
                     {popularShops.map((shop) => (
-                      <Link href={`/shop/${shop._id}`} key={shop._id} className="block w-[220px] flex-shrink-0">
-                        <div className="bg-white rounded-[16px] shadow-sm border border-gray-100 p-3 flex items-center">
-                          <div className="w-10 h-10 rounded-full bg-[#F3F4F6] flex items-center justify-center mr-3 shrink-0">
-                            <svg className="w-5 h-5 text-black" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>
-                          </div>
-                          <div className="overflow-hidden">
-                            <p className="text-[14px] font-bold text-black truncate">{shop.name}</p>
-                            <div className="flex items-center text-[12px] text-gray-500 mt-0.5">
-                              <span>{shop.distance && shop.distance < 1 ? `${(shop.distance * 1000).toFixed(0)} mts` : `${shop.distance?.toFixed(1)} km`}</span>
-                              <span className="mx-1">•</span>
-                              <span className="text-[#018786] font-medium">{shop.total_views || 0} views</span>
-                            </div>
-                          </div>
-                        </div>
-                      </Link>
+                      <PopularShopItem key={shop._id} shop={shop} />
                     ))}
                   </div>
                 </div>
@@ -656,50 +693,37 @@ onClick={() => {
             </>
           )}
         </div>
-      </div>
 
-      {/* SHOPPING BUBBLE DOCK */}
-      {cartItems.length > 0 && !consentDenied && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-gray-200 h-[60px] z-40 flex items-center justify-between overflow-hidden">
+        {/* SHOPPING BUBBLE DOCK */}
+        {cartItems.length > 0 && !consentDenied && (
+          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-gray-200 h-[60px] z-40 flex items-center justify-between overflow-hidden">
+            {/* SCROLLING ITEM PREVIEWS */}
+            <div className="flex overflow-x-auto no-scrollbar space-x-2 pl-3 flex-1 py-2">
+              {cartItems.map((item, idx) => (
+                <CartItemPreview
+                  key={`${item.shop_id}_${item.product_id}_${idx}`}
+                  item={item}
+                  idx={idx}
+                  onRemove={(e) => handleRemoveCartItem(item.product_id, e)}
+                />
+              ))}
+            </div>
 
-          {/* SCROLLING ITEM PREVIEWS */}
-          <div className="flex overflow-x-auto no-scrollbar space-x-2 pl-3 flex-1 py-2">
-            {cartItems.map((item, idx) => (
-              <div key={`${item.shop_id}_${item.product_id}_${idx}`} className="relative w-9 h-9 shrink-0">
-                 <div className="w-9 h-9 rounded-full bg-white border border-gray-200 overflow-hidden shadow-sm">
-                   {item.image_url ? (
-                     <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
-                   ) : (
-                     <div className="w-full h-full bg-gray-100 flex items-center justify-center">
-                       <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                     </div>
-                   )}
-                 </div>
-                 {/* Remove Button */}
-                 <button
-                   onClick={(e) => handleRemoveCartItem(item.product_id, e)}
-                   className="absolute -top-1 -right-1 w-4 h-4 bg-[#B00020] rounded-full border border-white flex items-center justify-center cursor-pointer"
-                 >
-                   <svg className="w-2.5 h-2.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M6 18L18 6M6 6l12 12"></path></svg>
-                 </button>
-              </div>
-            ))}
+            {/* VIEW CART BUTTON */}
+            <button
+              onClick={() => router.push('/cart')}
+              className="flex items-center px-4 h-full shrink-0 border-l border-gray-100 hover:bg-gray-50 transition-colors touch-action-manipulation"
+            >
+              <span className="text-[13px] font-bold text-black whitespace-nowrap">
+                {cartItems.reduce((a, b) => a + b.quantity, 0)} Item{cartItems.reduce((a, b) => a + b.quantity, 0) > 1 ? 's' : ''} • View Cart
+              </span>
+              <svg className="w-3.5 h-3.5 text-black ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+            </button>
           </div>
+        )}
 
-          {/* VIEW CART BUTTON */}
-          <button
-            onClick={() => router.push('/cart')}
-            className="flex items-center px-4 h-full shrink-0 border-l border-gray-100 hover:bg-gray-50 transition-colors"
-          >
-            <span className="text-[13px] font-bold text-black whitespace-nowrap">
-              {cartItems.reduce((a, b) => a + b.quantity, 0)} Item{cartItems.reduce((a, b) => a + b.quantity, 0) > 1 ? 's' : ''} • View Cart
-            </span>
-            <svg className="w-3.5 h-3.5 text-black ml-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
-          </button>
-        </div>
-      )}
-
-      <BottomNav />
+        <BottomNav />
+      </div>
     </div>
   );
 }

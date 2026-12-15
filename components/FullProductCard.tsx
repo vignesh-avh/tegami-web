@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, memo } from "react";
 import { HomeProduct } from "../lib/types";
 import { getSaleTimeDetails, getDaysSinceUpdate } from "../lib/utils";
 import { useRouter } from "next/navigation";
@@ -11,7 +11,7 @@ interface FullProductCardProps {
   onClick?: () => void;
 }
 
-export default function FullProductCard({ product, sectionType, onClick }: FullProductCardProps) {
+const FullProductCard = memo(function FullProductCard({ product, sectionType, onClick }: FullProductCardProps) {
   const router = useRouter();
 
   const handleClick = () => {
@@ -71,7 +71,7 @@ export default function FullProductCard({ product, sectionType, onClick }: FullP
   return (
     <>
       <div
-        className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] cursor-pointer"
+        className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] cursor-pointer touch-action-manipulation"
         onClick={handleClick}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
@@ -84,6 +84,8 @@ export default function FullProductCard({ product, sectionType, onClick }: FullP
             src={allImages[currentImageIndex] || ""}
             alt={displayName}
             className="object-contain w-full h-full transition-opacity"
+            loading="lazy"
+            decoding="async"
           />
 
           {/* Badges */}
@@ -138,7 +140,7 @@ export default function FullProductCard({ product, sectionType, onClick }: FullP
             <div className="flex items-center text-[#6200EE] mt-1.5">
               <svg className="w-[13px] h-[13px] mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542 7z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
               </svg>
               <span className="text-[12px] font-bold">{viewsCount} views</span>
             </div>
@@ -169,16 +171,10 @@ export default function FullProductCard({ product, sectionType, onClick }: FullP
       </div>
     </>
   );
-}
+});
 
+// SaleTimerText - compute on render, no interval needed since getSaleTimeDetails is pure
 function SaleTimerText({ endDateStr }: { endDateStr?: string }) {
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(() => setTick(t => t + 1), 30000);
-    return () => clearInterval(timer);
-  }, []);
-
   const timeRes = getSaleTimeDetails(endDateStr);
   if (!timeRes.text || timeRes.text === "Expired") return null;
 
@@ -190,3 +186,5 @@ function SaleTimerText({ endDateStr }: { endDateStr?: string }) {
     </span>
   );
 }
+
+export default FullProductCard;

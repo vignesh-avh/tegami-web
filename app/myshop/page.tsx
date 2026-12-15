@@ -91,25 +91,33 @@ function MyShopContent() {
     if (!zoomGallery) return;
     const el = containerRef.current;
     if (!el) return;
+    let frameId: number;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const cx = e.clientX - rect.left - rect.width / 2;
-      const cy = e.clientY - rect.top - rect.height / 2;
-      const { scale, pos } = zoomStateRef.current;
-      const delta = e.deltaY > 0 ? -0.25 : 0.25;
-      const newScale = Math.max(1, Math.min(4, scale + delta));
-      if (newScale === scale) return;
-      if (newScale === 1) {
-        setZoomScale(1); setZoomPos({ x: 0, y: 0 });
-      } else {
-        const r = newScale / scale;
-        setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
-        setZoomScale(newScale);
-      }
+      // Use requestAnimationFrame to batch DOM reads/writes
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        const cx = e.clientX - rect.left - rect.width / 2;
+        const cy = e.clientY - rect.top - rect.height / 2;
+        const { scale, pos } = zoomStateRef.current;
+        const delta = e.deltaY > 0 ? -0.25 : 0.25;
+        const newScale = Math.max(1, Math.min(4, scale + delta));
+        if (newScale === scale) return;
+        if (newScale === 1) {
+          setZoomScale(1); setZoomPos({ x: 0, y: 0 });
+        } else {
+          const r = newScale / scale;
+          setZoomPos({ x: cx * (1 - r) + pos.x * r, y: cy * (1 - r) + pos.y * r });
+          setZoomScale(newScale);
+        }
+      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      cancelAnimationFrame(frameId);
+    };
   }, [zoomGallery]);
 
   // Store Description State
