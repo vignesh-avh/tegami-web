@@ -147,11 +147,46 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
   // Build complete Product schema
   const productSchema = buildProductSchema(product, productUrl, shopName);
 
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": "https://tegami.avapp.in"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": product.category || "Products",
+        "item": `https://tegami.avapp.in/shops?category=${encodeURIComponent(product.category || "")}`
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": shopName,
+        "item": `https://tegami.avapp.in/shop/${product.shop_id}`
+      },
+      {
+        "@type": "ListItem",
+        "position": 4,
+        "name": product.name,
+        "item": productUrl
+      }
+    ]
+  };
+
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
       <main className="min-h-screen bg-[#F5F5F5] p-4">
         <Suspense fallback={<div>Loading...</div>}>

@@ -14,20 +14,28 @@ export const metadata: Metadata = {
     default: "Tegami - Find Local Shops & Products Near You",
     template: "%s | Tegami",
   },
-  description: "Discover nearby shops, browse local products, find best deals, and shop from verified stores in your neighborhood on Tegami. In-store pickup only.",
+  description: "Discover nearby shops, browse local products, find best deals, and shop from verified stores in your neighborhood on Tegami. Order groceries, essentials, and electronics for in-store pickup. Save time and support local businesses.",
   keywords: [
-    "local shops",
-    "nearby stores",
-    "grocery stores",
-    "shop local",
-    "local products",
-    "Tegami",
-    "in-store pickup",
-    "near me"
+    "local shops near me",
+    "buy groceries online local",
+    "nearby grocery stores",
+    "shop local products",
+    "best local deals",
+    "Tegami app",
+    "in-store pickup groceries",
+    "find shops in my area",
+    "local marketplace India",
+    "neighborhood shopping",
+    "verified local stores",
+    "daily essentials nearby",
+    "fresh produce local shop",
+    "electronics local store",
+    "stationery shops near me"
   ],
   authors: [{ name: "Tegami" }],
   creator: "Tegami",
   publisher: "Tegami",
+  category: "Shopping",
   formatDetection: {
     email: false,
     address: false,
@@ -37,8 +45,8 @@ export const metadata: Metadata = {
     canonical: "https://tegami.avapp.in",
   },
   openGraph: {
-    title: "Tegami - Find Local Shops & Products Near You",
-    description: "Discover nearby shops, browse local products, find best deals on Tegami",
+    title: "Tegami - Local Shops & Products Near You | Instant Pickup",
+    description: "Shop local. Save time. Support your neighborhood. Find the best prices for groceries and essentials at stores near you on Tegami.",
     url: "https://tegami.avapp.in",
     siteName: "Tegami",
     type: "website",
@@ -48,20 +56,21 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Tegami - Local Shops & Products",
+        alt: "Tegami - Local Shopping Marketplace",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Tegami - Find Local Shops & Products Near You",
-    description: "Discover nearby shops, browse local products, find best deals on Tegami",
+    title: "Tegami - Local Shops & Products Near You",
+    description: "Discover nearby shops, browse local products, and find the best deals on Tegami. Order for instant in-store pickup.",
     images: ["/og-image.png"],
     creator: "@tegamiapp",
   },
   robots: {
     index: true,
     follow: true,
+    nocache: false,
     googleBot: {
       index: true,
       follow: true,
@@ -71,8 +80,43 @@ export const metadata: Metadata = {
     },
   },
   verification: {
-    google: "your-google-site-verification-code", // Replace with actual code
+    google: "4U9LIlviQevTqQM4alpXdX_T4PRrt2yJ4ten0XYf9Ko", // Replace with actual code from Search Console
   },
+};
+
+const websiteSchema = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Tegami",
+  "url": "https://tegami.avapp.in",
+  "potentialAction": {
+    "@type": "SearchAction",
+    "target": {
+      "@type": "EntryPoint",
+      "urlTemplate": "https://tegami.avapp.in/shops?q={search_term_string}"
+    },
+    "query-input": "required name=search_term_string"
+  }
+};
+
+const organizationSchema = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Tegami",
+  "url": "https://tegami.avapp.in",
+  "logo": "https://tegami.avapp.in/icon-512.png",
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "telephone": "+91-XXXXXXXXXX",
+    "contactType": "customer service",
+    "areaServed": "IN",
+    "availableLanguage": ["en", "hi", "te"]
+  },
+  "sameAs": [
+    "https://www.facebook.com/tegamiapp",
+    "https://www.instagram.com/tegamiapp",
+    "https://twitter.com/tegamiapp"
+  ]
 };
 
 import { GoogleOAuthProvider } from "@react-oauth/google";
@@ -101,6 +145,15 @@ export default function RootLayout({
         <link rel="mask-icon" href="/icon-192.svg" color="#6200EE" />
         {/* Preload notification sounds */}
         <link rel="preload" href="/sounds/av_loud_order_bell.mp3" as="audio" type="audio/mpeg" />
+        {/* Structured Data */}
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+        />
       </head>
       <body className={`${inter.variable} font-inter antialiased bg-[#F5F5F5]`}>
         <GoogleOAuthProvider clientId={process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || ""}>

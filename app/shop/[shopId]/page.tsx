@@ -64,6 +64,34 @@ async function getShopData(shopId: string) {
   }
 }
 
+function buildBreadcrumbSchema(shopName: string, shopId: string) {
+  const baseUrl = "https://tegami.avapp.in";
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "Home",
+        "item": baseUrl
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Shops",
+        "item": `${baseUrl}/shops`
+      },
+      {
+        "@type": "ListItem",
+        "position": 3,
+        "name": shopName,
+        "item": `${baseUrl}/shop/${shopId}`
+      }
+    ]
+  };
+}
+
 function buildLocalBusinessSchema(shop: any, shopUrl: string) {
   const addressLocality = shop.address?.city || shop.address?.locality || "Boduppal";
   const addressRegion = shop.address?.state || shop.address?.region || "Telangana";
@@ -191,12 +219,17 @@ export default async function ShopDetailsPage({ params }: { params: Promise<{ sh
 
   // Build complete LocalBusiness schema
   const localBusinessSchema = buildLocalBusinessSchema(shop, shopUrl);
+  const breadcrumbSchema = buildBreadcrumbSchema(shop.name, awaitedParams.shopId);
 
   return (
     <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(localBusinessSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }}
       />
       <main>
         <Suspense fallback={

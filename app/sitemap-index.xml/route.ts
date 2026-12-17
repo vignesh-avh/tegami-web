@@ -6,11 +6,22 @@ export const fetchCache = 'force-cache';
 
 export async function GET() {
   const baseUrl = "https://tegami.avapp.in";
+  const apiBase = "https://api.avapp.in";
   const lastMod = new Date().toISOString();
 
+  // Point to backend XML sitemaps directly - they're generated fresh from DB
   const sitemaps = [
     { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },
-    { url: `${baseUrl}/sitemap-products`, lastmod: lastMod },
+    { url: `${apiBase}/public/sitemap-products.xml`, lastmod: lastMod },
+    { url: `${apiBase}/public/sitemap-shops.xml`, lastmod: lastMod },
+    // Paginated product sitemaps (if > 5000 products)
+    { url: `${apiBase}/public/sitemap-products.xml?page=2`, lastmod: lastMod },
+    { url: `${apiBase}/public/sitemap-products.xml?page=3`, lastmod: lastMod },
+    { url: `${apiBase}/public/sitemap-products.xml?page=4`, lastmod: lastMod },
+    { url: `${apiBase}/public/sitemap-products.xml?page=5`, lastmod: lastMod },
+    // Paginated shop sitemaps (if > 5000 shops)
+    { url: `${apiBase}/public/sitemap-shops.xml?page=2`, lastmod: lastMod },
+    { url: `${apiBase}/public/sitemap-shops.xml?page=3`, lastmod: lastMod },
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

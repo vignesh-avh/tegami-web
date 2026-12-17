@@ -22,6 +22,8 @@ export default function robots(): MetadataRoute.Robots {
           "/static/",
           "/*?*utm_*",  // Block UTM tracking params
           "/*?*fbclid*",  // Block Facebook click IDs
+          "/*?*gclid*",   // Block Google click IDs
+          "/*?*ref*",     // Block referral params
         ],
       },
       {
@@ -43,11 +45,27 @@ export default function robots(): MetadataRoute.Robots {
           "/static/",
         ],
       },
+      {
+        userAgent: "Googlebot-Image",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "Googlebot-News",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "Googlebot-Video",
+        allow: "/",
+        disallow: [],
+      },
     ],
     sitemap: [
       "https://tegami.avapp.in/sitemap-index.xml",
-      "https://tegami.avapp.in/sitemap.xml",
-      "https://tegami.avapp.in/sitemap-products",
+      "https://api.avapp.in/public/sitemap.xml",
+      "https://api.avapp.in/public/sitemap-products.xml",
+      "https://api.avapp.in/public/sitemap-shops.xml",
     ],
     host: "https://tegami.avapp.in",
   };
