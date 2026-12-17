@@ -105,7 +105,7 @@ const ProductSection = memo(function ProductSection({
           className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 touch-action-manipulation"
         >
           {products.map(p => (
-            <ProductCard key={p._id} product={p} sectionType={sectionType} />
+            <ProductCard key={p._id} product={p} sectionType={sectionType} showShopRating={true} />
           ))}
           {isPaginating && (
             <div className="w-16 flex-shrink-0 flex items-center justify-center">

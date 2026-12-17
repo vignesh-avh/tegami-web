@@ -12,6 +12,8 @@ export interface HomeProduct {
   images?: string[];
   shop_pickups?: number;
   shop_reports?: number;
+  shop_rating?: number;
+  shop_review_count?: number;
   distance?: number;
   isOnSale?: boolean;
   salePrice?: number;
@@ -132,6 +134,8 @@ export interface HomeProduct {
   images?: string[];
   shop_pickups?: number;
   shop_reports?: number;
+  shop_rating?: number;
+  shop_review_count?: number;
   distance?: number;
   isOnSale?: boolean;
   salePrice?: number;
