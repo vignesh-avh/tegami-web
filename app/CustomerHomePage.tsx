@@ -80,9 +80,9 @@ async function reverseGeocode(lat: number, lng: number): Promise<string | null> 
 const SEARCH_PLACEHOLDERS = ["Search for products near you", "Search bananas", "Search what's nearby"];
 
 // Memoized shop item to prevent re-renders
-const PopularShopItem = memo(function PopularShopItem({ shop }: { shop: Shop }) {
+const PopularShopItem = memo(function PopularShopItem({ shop, className = "" }: { shop: Shop; className?: string }) {
   return (
-    <Link href={`/shop/${shop._id}`} className="block w-[220px] flex-shrink-0 touch-action-manipulation">
+    <Link href={`/shop/${shop._id}`} className={`block w-[220px] flex-shrink-0 touch-action-manipulation ${className}`}>
       <div className="bg-white rounded-[16px] shadow-sm border border-gray-100 p-3 flex items-center">
         <div className="w-10 h-10 rounded-full bg-[#F3F4F6] flex items-center justify-center mr-3 shrink-0">
           <svg className="w-5 h-5 text-black" fill="currentColor" viewBox="0 0 20 20"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>
@@ -191,6 +191,22 @@ export default function CustomerHomePage() {
     const t = setInterval(() => setPlaceholderIndex(i => (i + 1) % SEARCH_PLACEHOLDERS.length), 5000);
     return () => clearInterval(t);
   }, []);
+
+  // Listen for cart updates from other components/sections
+  useEffect(() => {
+    if (!userId) return;
+
+    const handleCartUpdate = () => {
+      setCartItems(getCart(userId));
+    };
+
+    // Listen for custom cart update events
+    window.addEventListener('av:cart-updated', handleCartUpdate);
+
+    return () => {
+      window.removeEventListener('av:cart-updated', handleCartUpdate);
+    };
+  }, [userId]);
 
   const fetchData = useCallback(async (latitude: number, longitude: number, category?: string, attempt = 0) => {
     setLoading(true);
@@ -645,6 +661,7 @@ export default function CustomerHomePage() {
                 isLoading={loading}
                 isPaginating={dealsPaginating}
                 onLoadMore={loadMoreDeals}
+                onAddToCart={() => userId && setCartItems(getCart(userId))}
               />
               <ProductSection
                 title="Trending Near You"
@@ -655,6 +672,7 @@ export default function CustomerHomePage() {
                 isLoading={loading}
                 isPaginating={trendingPaginating}
                 onLoadMore={loadMoreTrending}
+                onAddToCart={() => userId && setCartItems(getCart(userId))}
               />
               <ProductSection
                 title="Best Price Nearby"
@@ -665,6 +683,7 @@ export default function CustomerHomePage() {
                 isLoading={loading}
                 isPaginating={bestPricePaginating}
                 onLoadMore={loadMoreBestPrice}
+                onAddToCart={() => userId && setCartItems(getCart(userId))}
               />
               <ProductSection
                 title="Worth the Distance"
@@ -675,6 +694,7 @@ export default function CustomerHomePage() {
                 isLoading={loading}
                 isPaginating={extendedPaginating}
                 onLoadMore={loadMoreExtended}
+                onAddToCart={() => userId && setCartItems(getCart(userId))}
               />
 
               {/* POPULAR SHOPS */}
@@ -683,9 +703,15 @@ export default function CustomerHomePage() {
                   <div className="px-4 mb-3">
                     <h3 className="text-[18px] font-bold text-black">Popular Shops Near You</h3>
                   </div>
-                  <div className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 touch-action-manipulation">
+                  <div className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 touch-action-manipulation"
+                    style={{
+                      scrollSnapType: 'x mandatory',
+                      scrollPadding: '0 16px',
+                      WebkitOverflowScrolling: 'touch',
+                    }}
+                  >
                     {popularShops.map((shop) => (
-                      <PopularShopItem key={shop._id} shop={shop} />
+                      <PopularShopItem key={shop._id} shop={shop} className="snap-start" />
                     ))}
                   </div>
                 </div>
@@ -698,7 +724,13 @@ export default function CustomerHomePage() {
         {cartItems.length > 0 && !consentDenied && (
           <div className="fixed bottom-20 left-1/2 -translate-x-1/2 w-[90%] max-w-md bg-white rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.12)] border border-gray-200 h-[60px] z-40 flex items-center justify-between overflow-hidden">
             {/* SCROLLING ITEM PREVIEWS */}
-            <div className="flex overflow-x-auto no-scrollbar space-x-2 pl-3 flex-1 py-2">
+            <div className="flex overflow-x-auto no-scrollbar space-x-2 pl-3 flex-1 py-2"
+              style={{
+                scrollSnapType: 'x mandatory',
+                scrollPadding: '0 8px',
+                WebkitOverflowScrolling: 'touch',
+              }}
+            >
               {cartItems.map((item, idx) => (
                 <CartItemPreview
                   key={`${item.shop_id}_${item.product_id}_${idx}`}

@@ -4,11 +4,14 @@ import { HomeProduct } from "../lib/types";
 import { getSaleTimeDetails } from "../lib/utils";
 import Link from "next/link";
 import { useState, useEffect, memo } from "react";
+import { addItem, getCart } from "../lib/cart";
+import { getUserIdFromToken } from "../lib/api";
 
 interface ProductCardProps {
   product: HomeProduct;
   sectionType: "DEALS" | "TRENDING" | "BEST_PRICE" | "DISTANCE";
   showShopRating?: boolean;
+  onAddToCart?: () => void;
 }
 
 // StarRating component - displays star rating with numeric value
@@ -52,8 +55,89 @@ function StarRating({ rating, reviewCount, size = 12 }: { rating: number; review
   );
 }
 
+// Quick Add Button Component - FAB-style circular button (matching Android design)
+function QuickAddButton({
+  product,
+  onAdded
+}: {
+  product: HomeProduct;
+  onAdded: () => void;
+}) {
+  const [isAdding, setIsAdding] = useState(false);
+  const [showTooltip, setShowTooltip] = useState(false);
+
+  const handleAddToCart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const userId = getUserIdFromToken();
+    if (!userId) {
+      // Could trigger login flow here
+      return;
+    }
+
+    setIsAdding(true);
+
+    // Add to local cart
+    addItem(userId, product as any, product.shop_id, product.shop_name);
+
+    // Dispatch event to notify other components (like floating cart dock)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('av:cart-updated'));
+    }
+
+    // Show toast notification
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('notification_toast', {
+        detail: {
+          type: 'system',
+          title: 'Added to cart',
+          body: `${product.product_name} added to your cart`,
+          data: { product_id: product._id }
+        }
+      }));
+    }
+
+    // Show feedback
+    onAdded();
+
+    // Reset adding state after animation completes
+    setTimeout(() => setIsAdding(false), 500);
+  };
+
+  return (
+    <>
+      <button
+        onClick={handleAddToCart}
+        onMouseEnter={() => setShowTooltip(true)}
+        onMouseLeave={() => setShowTooltip(false)}
+        disabled={isAdding}
+        className="absolute bottom-2 right-2 z-10 w-8 h-8 rounded-full bg-white flex items-center justify-center
+          shadow-[0_4px_12px_rgba(0,0,0,0.15)] border border-[#EEEEEE]
+          hover:shadow-[0_6px_16px_rgba(98,0,238,0.25)] hover:border-[#BB86FC] active:scale-[0.92] transition-all duration-150
+          touch-action-manipulation disabled:opacity-50 disabled:cursor-not-allowed"
+        aria-label="Add to cart"
+      >
+        {isAdding ? (
+          <div className="w-4 h-4 border-2 border-[#6200EE]/50 border-t-transparent rounded-full animate-spin" />
+        ) : (
+          <svg className="w-5 h-5 text-[#6200EE]" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth="2.5">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+        )}
+      </button>
+
+      {showTooltip && (
+        <div className="absolute bottom-14 right-2 z-20 bg-gray-900 text-white text-[10px] px-2 py-1 rounded whitespace-nowrap shadow-lg">
+          Add to cart
+        </div>
+      )}
+    </>
+  );
+}
+
 // Memoize the card to prevent unnecessary re-renders
-const ProductCard = memo(function ProductCard({ product, sectionType, showShopRating = false }: ProductCardProps) {
+const ProductCard = memo(function ProductCard({ product, sectionType, showShopRating = false, onAddToCart }: ProductCardProps) {
   const priceText = product.isOnSale && product.salePrice ? `₹${product.salePrice.toFixed(0)}` : `₹${product.price.toFixed(0)}`;
   const originalPriceText = `₹${product.price.toFixed(0)}`;
   const distanceTextRaw = product.distance !== undefined ? (product.distance < 1 ? `${(product.distance * 1000).toFixed(0)} mts` : `${product.distance.toFixed(1)} km`) : "";
@@ -64,8 +148,14 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
   const ratingToShow = hasGenuineRating ? product.shop_rating : 0;
   const reviewCountToShow = hasGenuineRating ? product.shop_review_count : 0;
 
+  const handleAdded = () => {
+    // Could trigger a toast or animation here
+    console.log("Product added to cart:", product.product_name);
+    onAddToCart?.();
+  };
+
   return (
-    <Link href={`/shop/${product.shop_id}`} className="block w-[180px] flex-shrink-0">
+    <Link href={`/shop/${product.shop_id}`} className="block w-[180px] flex-shrink-0 snap-start">
       <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0] overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] touch-action-manipulation">
         {/* Image Area - 180px height */}
         <div className="h-[180px] bg-white relative p-2 flex justify-center items-center">
@@ -76,9 +166,13 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
              loading="lazy"
              decoding="async"
            />
-           <div className="absolute top-3 right-3 bg-[#06B6D4] rounded-full px-2.5 py-1 text-[11px] font-bold text-black shadow-sm">
+           {/* +3 Coins Badge - moved to top-left, smaller */}
+           <div className="absolute top-2 left-2 bg-[#06B6D4] rounded-full px-2 py-0.5 text-[9px] font-bold text-black shadow-sm">
              +3 coins
            </div>
+
+           {/* Quick Add Button - bottom-right, e-commerce style */}
+           <QuickAddButton product={product} onAdded={handleAdded} />
         </div>
 
         <div className="w-full h-px bg-[#EEEEEE]"></div>
@@ -95,7 +189,7 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
              </span>
 
              {sectionType === "DEALS" && product.isOnSale && product.salePrice && product.price > product.salePrice && (
-                <span className="text-[12px] text-gray-400 line-through truncate">{originalPriceText}</span>
+                <span className="relative text-[12px] text-gray-500 truncate cross-strike">{originalPriceText}</span>
              )}
 
              {sectionType === "BEST_PRICE" && product.discountPercentage && product.discountPercentage > 0 && (
@@ -119,7 +213,7 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
           {/* Shop Rating Row - only on home screen when showShopRating=true and shop has genuine ratings */}
           {hasGenuineRating && (
             <div className="mt-1.5 flex items-center" style={{ minHeight: '20px' }}>
-              <StarRating rating={ratingToShow} reviewCount={reviewCountToShow} size={12} />
+              <StarRating rating={ratingToShow!} reviewCount={reviewCountToShow!} size={12} />
             </div>
           )}
 

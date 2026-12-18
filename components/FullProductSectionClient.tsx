@@ -214,7 +214,13 @@ export default function FullProductSectionClient({
       {/* Category Tabs - Match Android FullProductListScreen */}
       <div className="bg-[#F6F6F6] sticky top-14 z-30 border-b border-gray-200 px-4 py-2">
         <div className="max-w-7xl mx-auto">
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2"
+            style={{
+              scrollSnapType: 'x mandatory',
+              scrollPadding: '0 16px',
+              WebkitOverflowScrolling: 'touch',
+            }}
+          >
             {CATEGORIES.map((category) => (
               <button
                 key={category}

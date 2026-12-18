@@ -76,7 +76,13 @@ export default function CategoryScrollRow({
   onSelect: (category: string) => void
 }) {
   return (
-    <div className="px-4 py-[2px] overflow-x-auto no-scrollbar flex gap-[6px]">
+    <div className="px-4 py-[2px] overflow-x-auto no-scrollbar flex gap-[6px]"
+      style={{
+        scrollSnapType: 'x mandatory',
+        scrollPadding: '0 16px',
+        WebkitOverflowScrolling: 'touch',
+      }}
+    >
       {CATEGORIES.map((cat) => {
         const isActive = cat.name === selected;
         return (

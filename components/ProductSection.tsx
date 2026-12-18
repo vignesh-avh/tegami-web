@@ -15,12 +15,14 @@ interface ProductSectionProps {
   isPaginating?: boolean;
   onLoadMore?: () => void;
   viewsResetDate?: string | null;
+  onAddToCart?: () => void;
 }
 
 // Memoize the section to prevent re-renders when parent re-renders
 const ProductSection = memo(function ProductSection({
   title, description, products, sectionType, seeAllLink,
-  isLoading = false, isPaginating = false, onLoadMore, viewsResetDate
+  isLoading = false, isPaginating = false, onLoadMore, viewsResetDate,
+  onAddToCart
 }: ProductSectionProps) {
   const [showTooltip, setShowTooltip] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -103,9 +105,14 @@ const ProductSection = memo(function ProductSection({
           ref={scrollRef}
           onScroll={handleScroll}
           className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 touch-action-manipulation"
+          style={{
+            scrollSnapType: 'x mandatory',
+            scrollPadding: '0 16px',
+            WebkitOverflowScrolling: 'touch',
+          }}
         >
           {products.map(p => (
-            <ProductCard key={p._id} product={p} sectionType={sectionType} showShopRating={true} />
+            <ProductCard key={p._id} product={p} sectionType={sectionType} showShopRating={true} onAddToCart={onAddToCart} />
           ))}
           {isPaginating && (
             <div className="w-16 flex-shrink-0 flex items-center justify-center">

@@ -184,6 +184,32 @@ html {
   display: none;
 }
 
+/* Cross-strike for original prices in deals */
+.cross-strike {
+  position: relative;
+  color: var(--color-text-secondary);
+  display: inline-block;
+}
+.cross-strike::before,
+.cross-strike::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -2px;
+  right: -2px;
+  height: 2px;
+  background-color: var(--color-text-secondary);
+  opacity: 0.4; /* Lighter strike so price remains visible */
+  transform-origin: center;
+  pointer-events: none;
+}
+.cross-strike::before {
+  transform: translateY(-50%) rotate(-18deg);
+}
+.cross-strike::after {
+  transform: translateY(-50%) rotate(18deg);
+}
+
 /* Image optimization hints */
 img {
   content-visibility: auto;

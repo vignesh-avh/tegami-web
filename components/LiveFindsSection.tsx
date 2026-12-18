@@ -10,9 +10,9 @@ const LEVEL_COLORS = ["#059669", "#0284C7", "#7C3AED", "#EA580C", "#CA8A04"];
 
 // Memoize the card to prevent re-renders
 const LiveFindCard = memo(function LiveFindCard({
-  post, currentUserId, onLike, onDelete, onShopClick, onView
+  post, currentUserId, onLike, onDelete, onShopClick, onView, className = ""
 }: {
-  post: LiveFind, currentUserId: string | null, onLike: () => void, onDelete: () => void, onShopClick: () => void, onView: () => void
+  post: LiveFind, currentUserId: string | null, onLike: () => void, onDelete: () => void, onShopClick: () => void, onView: () => void, className?: string
 }) {
   const [showMenu, setShowMenu] = useState(false);
   const isLiked = post.liked_by?.includes(currentUserId || "");
@@ -27,7 +27,7 @@ const LiveFindCard = memo(function LiveFindCard({
   const avatarColor = ["#EF4444", "#F59E0B", "#10B981", "#3B82F6", "#8B5CF6"][(post.user_name.charCodeAt(0) + post.user_name.length) % 5];
 
   return (
-    <div className="w-[220px] flex-shrink-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col">
+    <div className={`w-[220px] flex-shrink-0 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col snap-start ${className}`}>
       <div className="p-3 pb-1 flex items-center justify-between">
         <div className="flex items-center space-x-2">
           <div
@@ -198,7 +198,13 @@ export default function LiveFindsSection({ lat, lng }: { lat: number, lng: numbe
       {posts.length === 0 ? (
         <p className="px-4 text-xs text-gray-500">No active Live Finds nearby. Be the first to post!</p>
       ) : (
-        <div className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 items-stretch touch-action-manipulation">
+        <div className="flex space-x-3 overflow-x-auto no-scrollbar px-4 pb-2 items-stretch touch-action-manipulation"
+          style={{
+            scrollSnapType: 'x mandatory',
+            scrollPadding: '0 16px',
+            WebkitOverflowScrolling: 'touch',
+          }}
+        >
           {posts.map(post => (
             <LiveFindCard
               key={post.id}
@@ -208,6 +214,7 @@ export default function LiveFindsSection({ lat, lng }: { lat: number, lng: numbe
               onDelete={() => handleDelete(post.id)}
               onShopClick={() => router.push(`/shop/${post.shop_id}`)}
               onView={() => handleView(post.id)}
+              className="snap-start"
             />
           ))}
         </div>
