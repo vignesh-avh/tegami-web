@@ -662,6 +662,7 @@ export default function CustomerHomePage() {
                 isPaginating={dealsPaginating}
                 onLoadMore={loadMoreDeals}
                 onAddToCart={() => userId && setCartItems(getCart(userId))}
+                selectedCategory={selectedCategory}
               />
               <ProductSection
                 title="Trending Near You"
@@ -673,6 +674,7 @@ export default function CustomerHomePage() {
                 isPaginating={trendingPaginating}
                 onLoadMore={loadMoreTrending}
                 onAddToCart={() => userId && setCartItems(getCart(userId))}
+                selectedCategory={selectedCategory}
               />
               <ProductSection
                 title="Best Price Nearby"
@@ -684,6 +686,7 @@ export default function CustomerHomePage() {
                 isPaginating={bestPricePaginating}
                 onLoadMore={loadMoreBestPrice}
                 onAddToCart={() => userId && setCartItems(getCart(userId))}
+                selectedCategory={selectedCategory}
               />
               <ProductSection
                 title="Worth the Distance"
@@ -695,6 +698,7 @@ export default function CustomerHomePage() {
                 isPaginating={extendedPaginating}
                 onLoadMore={loadMoreExtended}
                 onAddToCart={() => userId && setCartItems(getCart(userId))}
+                selectedCategory={selectedCategory}
               />
 
               {/* POPULAR SHOPS */}

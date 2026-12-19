@@ -618,19 +618,61 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
     }}
   />
 
-  {/* PRODUCT GRID */}
+  {/* PRODUCT GRID - Staggered height with natural vertical flow */}
   {filteredProducts.length === 0 ? (
     <div className="text-center py-16 text-[#757575]">
       {searchQuery ? `No items match '${searchQuery}'` : "No items found."}
     </div>
   ) : (
-    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3 md:gap-3 lg:grid-cols-4 xl:grid-cols-5">
-      {filteredProducts.map((product) => (
-        <div key={product.id} id={`product-${product.id}`}>
-          <ShopProductCard product={product} shop={shop} userId={userId} shopId={shopId} tableNumber={tableNumber || undefined} />
+    <>
+      {/* Mobile Staggered Grid (2 columns, interleaved for natural vertical flow) */}
+      <div className="flex sm:hidden gap-3 items-start">
+        <div className="flex-1 flex flex-col gap-3">
+          {filteredProducts.filter((_, i) => i % 2 === 0).map((product) => (
+            <div key={product.id} id={`product-${product.id}`}>
+              <ShopProductCard
+                product={product}
+                shop={shop}
+                userId={userId}
+                shopId={shopId}
+                tableNumber={tableNumber || undefined}
+                variant={product.category === "Fashion" ? "fashion" : "default"}
+              />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+        <div className="flex-1 flex flex-col gap-3">
+          {filteredProducts.filter((_, i) => i % 2 !== 0).map((product) => (
+            <div key={product.id} id={`product-${product.id}`}>
+              <ShopProductCard
+                product={product}
+                shop={shop}
+                userId={userId}
+                shopId={shopId}
+                tableNumber={tableNumber || undefined}
+                variant={product.category === "Fashion" ? "fashion" : "default"}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Tablet/Desktop Grid (Flexible columns, natural flow) */}
+      <div className="hidden sm:grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-5 items-start">
+        {filteredProducts.map((product) => (
+          <div key={product.id} id={`product-${product.id}`}>
+            <ShopProductCard
+              product={product}
+              shop={shop}
+              userId={userId}
+              shopId={shopId}
+              tableNumber={tableNumber || undefined}
+              variant={product.category === "Fashion" ? "fashion" : "default"}
+            />
+          </div>
+        ))}
+      </div>
+    </>
   )}
 </div>
       </div>
@@ -1210,6 +1252,10 @@ function ProductCarouselCardComponent({
     );
   const pId = fullProduct?.id || product._id;
 
+  // Fashion gets 4:5 portrait in horizontal carousel, others square
+  const isFashion = fullProduct?.category === "Fashion";
+  const imageHeight = isFashion ? "h-[200px]" : "h-[150px]";
+
   const daysSinceUpdate = fullProduct ? getDaysSinceUpdate(fullProduct.last_updated) : -1;
   const isOutOfStock = fullProduct ? !fullProduct.inStock : false;
   const isStale = !!fullProduct && !isOutOfStock && daysSinceUpdate >= 3;
@@ -1264,7 +1310,7 @@ function ProductCarouselCardComponent({
       <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col h-full">
   {/* IMAGE AREA */}
   <div
-    className="h-[150px] relative p-1 bg-white flex justify-center items-center cursor-pointer overflow-hidden"
+    className={`${imageHeight} relative p-1 bg-white flex justify-center items-center cursor-pointer overflow-hidden`}
           onClick={() => setShowZoomedImage(true)}
         >
           <img
@@ -1398,7 +1444,7 @@ function ProductCarouselCardComponent({
 const ProductCarouselCard = memo(ProductCarouselCardComponent);
 
 // --- PRODUCT CARD COMPONENT (for main grid) ---
-function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number }) {
+function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, variant = "default" }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number, variant?: "default" | "fashion" }) {
   const router = useRouter();
   const daysSinceUpdate = getDaysSinceUpdate(product.last_updated);
   const isOutOfStock = !product.inStock;
@@ -1528,12 +1574,16 @@ function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber }
     }
   };
 
+  // Fashion gets 4:5 portrait, others get square
+  const isFashion = variant === "fashion";
+  const imageAspect = isFashion ? "aspect-[4/5]" : "aspect-square";
+
   return (
     <>
       <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col">
         {/* IMAGE AREA */}
         <div
-          className="h-[150px] relative p-1 bg-white flex justify-center items-center cursor-pointer overflow-hidden"
+          className={`${imageAspect} relative p-1 bg-white flex justify-center items-center cursor-pointer overflow-hidden`}
           onClick={() => setShowZoomedImage(true)}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}

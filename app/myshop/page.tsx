@@ -467,7 +467,7 @@ function MyShopContent() {
                           <option value="per_piece">per piece</option>
                         </select>
                         <select value={editForm.category} onChange={e => setEditForm({...editForm, category: e.target.value})} className="w-1/2 bg-[#F5F5F5] border border-[#E0E0E0] rounded-[8px] p-2 text-[14px] outline-none">
-                          {["Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others"].map(c => (
+                          {["Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others", "Fashion"].map(c => (
                             <option key={c} value={c}>{c}</option>
                           ))}
                         </select>

@@ -12,6 +12,7 @@ interface ProductCardProps {
   sectionType: "DEALS" | "TRENDING" | "BEST_PRICE" | "DISTANCE";
   showShopRating?: boolean;
   onAddToCart?: () => void;
+  variant?: "default" | "fashion";  // NEW: for Fashion category card sizing
 }
 
 // StarRating component - displays star rating with numeric value
@@ -137,7 +138,7 @@ function QuickAddButton({
 }
 
 // Memoize the card to prevent unnecessary re-renders
-const ProductCard = memo(function ProductCard({ product, sectionType, showShopRating = false, onAddToCart }: ProductCardProps) {
+const ProductCard = memo(function ProductCard({ product, sectionType, showShopRating = false, onAddToCart, variant = "default" }: ProductCardProps) {
   const priceText = product.isOnSale && product.salePrice ? `₹${product.salePrice.toFixed(0)}` : `₹${product.price.toFixed(0)}`;
   const originalPriceText = `₹${product.price.toFixed(0)}`;
   const distanceTextRaw = product.distance !== undefined ? (product.distance < 1 ? `${(product.distance * 1000).toFixed(0)} mts` : `${product.distance.toFixed(1)} km`) : "";
@@ -148,6 +149,13 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
   const ratingToShow = hasGenuineRating ? product.shop_rating : 0;
   const reviewCountToShow = hasGenuineRating ? product.shop_review_count : 0;
 
+  // NEW: Fashion variant gets portrait (4:5) card, others get square (1:1)
+  // Only the variant parameter determines the layout; product.category is NOT used here
+  // This ensures Fashion products in "All" section still use square layout
+  const isFashion = variant === "fashion";
+  const cardWidth = isFashion ? "w-[160px]" : "w-[180px]";
+  const imageHeight = isFashion ? "h-[240px]" : "h-[180px]";
+
   const handleAdded = () => {
     // Could trigger a toast or animation here
     console.log("Product added to cart:", product.product_name);
@@ -155,10 +163,10 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
   };
 
   return (
-    <Link href={`/shop/${product.shop_id}`} className="block w-[180px] flex-shrink-0 snap-start">
+    <Link href={`/shop/${product.shop_id}`} className={`block ${cardWidth} flex-shrink-0 snap-start`}>
       <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0] overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] touch-action-manipulation">
-        {/* Image Area - 180px height */}
-        <div className="h-[180px] bg-white relative p-2 flex justify-center items-center">
+        {/* Image Area - height varies by variant */}
+        <div className={`${imageHeight} bg-white relative p-2 flex justify-center items-center`}>
            <img
              src={product.imageUrl}
              alt={product.product_name}

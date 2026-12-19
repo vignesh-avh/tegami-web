@@ -9,9 +9,10 @@ interface FullProductCardProps {
   product: HomeProduct;
   sectionType: "DEALS" | "TRENDING" | "BEST_PRICE" | "DISTANCE";
   onClick?: () => void;
+  variant?: "default" | "fashion";  // NEW: for Fashion category card sizing
 }
 
-const FullProductCard = memo(function FullProductCard({ product, sectionType, onClick }: FullProductCardProps) {
+const FullProductCard = memo(function FullProductCard({ product, sectionType, onClick, variant = "default" }: FullProductCardProps) {
   const router = useRouter();
 
   const handleClick = () => {
@@ -35,6 +36,11 @@ const FullProductCard = memo(function FullProductCard({ product, sectionType, on
 
   const viewsCount = 5 + (product.sold_count || 0);
   const displayName = product.product_name;
+
+  // NEW: Fashion variant gets portrait (4:5) card, others get square (1:1)
+  const isFashion = variant === "fashion";
+  const cardWidth = isFashion ? "w-[160px]" : "w-[180px]";
+  const imageHeight = isFashion ? "h-[220px]" : "h-[150px]";
 
   const currentlyOnSale = product.isOnSale && product.saleEndDate && new Date(product.saleEndDate) > new Date();
   const daysSinceUpdate = product.last_updated ? getDaysSinceUpdate(product.last_updated) : -1;
@@ -71,14 +77,14 @@ const FullProductCard = memo(function FullProductCard({ product, sectionType, on
   return (
     <>
       <div
-        className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] cursor-pointer touch-action-manipulation"
+        className={`bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] cursor-pointer touch-action-manipulation ${cardWidth}`}
         onClick={handleClick}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
       >
         {/* IMAGE AREA */}
         <div
-          className="h-[150px] relative p-1 bg-white flex justify-center items-center overflow-hidden"
+          className={`${imageHeight} relative p-1 bg-white flex justify-center items-center overflow-hidden`}
         >
           <img
             src={allImages[currentImageIndex] || ""}

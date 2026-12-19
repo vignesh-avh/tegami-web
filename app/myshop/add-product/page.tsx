@@ -20,7 +20,7 @@ const ANALYSIS_MS = 250;         // look at the picture 4 times per second, not 
 const MAX_GALLERY = 15;
 const MAX_EXTRAS = 3;
 
-const CATEGORIES = ["Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others"];
+const CATEGORIES = ["Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others", "Fashion"];
 const UNITS: [string, string][] = [["per_kg", "per kg"], ["per_100g", "per 100 g"], ["per_piece", "per piece"]];
 
 type View = "CAMERA" | "PROCESSING" | "GRID" | "GALLERY_GRID";

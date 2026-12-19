@@ -16,13 +16,15 @@ interface ProductSectionProps {
   onLoadMore?: () => void;
   viewsResetDate?: string | null;
   onAddToCart?: () => void;
+  selectedCategory?: string; // NEW: for fashion card sizing logic
 }
 
 // Memoize the section to prevent re-renders when parent re-renders
 const ProductSection = memo(function ProductSection({
   title, description, products, sectionType, seeAllLink,
   isLoading = false, isPaginating = false, onLoadMore, viewsResetDate,
-  onAddToCart
+  onAddToCart,
+  selectedCategory = "All" // NEW: default to All
 }: ProductSectionProps) {
   const [showTooltip, setShowTooltip] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -112,7 +114,16 @@ const ProductSection = memo(function ProductSection({
           }}
         >
           {products.map(p => (
-            <ProductCard key={p._id} product={p} sectionType={sectionType} showShopRating={true} onAddToCart={onAddToCart} />
+            <ProductCard
+              key={p._id}
+              product={p}
+              sectionType={sectionType}
+              showShopRating={true}
+              onAddToCart={onAddToCart}
+              // Fashion gets 4:5 ONLY when viewing Fashion category;
+              // other sections (Deals, Trending, Best Price, Distance) use square
+              variant={p.category === "Fashion" && selectedCategory === "Fashion" ? "fashion" : "default"}
+            />
           ))}
           {isPaginating && (
             <div className="w-16 flex-shrink-0 flex items-center justify-center">

@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { HomeProduct } from "../lib/types";
 import FullProductCard from "./FullProductCard";
 
-const CATEGORIES = ["All", "Kirana", "Snacks", "Dairy", "Drinks", "Fruits & vegetables", "TechTools", "Stat.", "Others"];
+const CATEGORIES = ["All", "Fashion", "Kirana", "Dairy", "Fruits & vegetables", "TechTools", "Stat.", "Others"];
 
 // End of list messages matching Android
 const END_MESSAGES: Record<string, string> = {
@@ -259,6 +259,8 @@ export default function FullProductSectionClient({
                   key={`${product._id}_${index}`}
                   product={product}
                   sectionType={productCardSectionType}
+                  // Fashion gets 4:5 ONLY when viewing Fashion category
+                  variant={product.category === "Fashion" && selectedCategory === "Fashion" ? "fashion" : "default"}
                 />
               ))}
             </div>

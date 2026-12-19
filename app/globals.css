@@ -214,3 +214,48 @@ html {
 img {
   content-visibility: auto;
 }
+
+/* Masonry grid for product cards - flexible vertical flow */
+.product-grid-masonry {
+  column-count: 2;
+  column-gap: 12px;
+}
+
+.product-grid-masonry > div {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+
+/* Responsive column count for masonry grid */
+@media (min-width: 640px) {
+  .product-grid-masonry {
+    column-count: 3;
+    column-gap: 16px;
+  }
+
+  .product-grid-masonry > div {
+    margin-bottom: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .product-grid-masonry {
+    column-count: 4;
+    column-gap: 20px;
+  }
+
+  .product-grid-masonry > div {
+    margin-bottom: 20px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .product-grid-masonry {
+    column-count: 5;
+    column-gap: 24px;
+  }
+
+  .product-grid-masonry > div {
+    margin-bottom: 24px;
+  }
+}
