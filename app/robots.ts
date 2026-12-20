@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
+  const baseUrl = "https://tegami.avapp.in";
+
   return {
     rules: [
       {
@@ -20,10 +22,10 @@ export default function robots(): MetadataRoute.Robots {
           "/api/",
           "/_next/",
           "/static/",
-          "/*?*utm_*",  // Block UTM tracking params
-          "/*?*fbclid*",  // Block Facebook click IDs
-          "/*?*gclid*",   // Block Google click IDs
-          "/*?*ref*",     // Block referral params
+          "/*?*utm_*",
+          "/*?*fbclid*",
+          "/*?*gclid*",
+          "/*?*ref*",
         ],
       },
       {
@@ -45,28 +47,12 @@ export default function robots(): MetadataRoute.Robots {
           "/static/",
         ],
       },
-      {
-        userAgent: "Googlebot-Image",
-        allow: "/",
-        disallow: [],
-      },
-      {
-        userAgent: "Googlebot-News",
-        allow: "/",
-        disallow: [],
-      },
-      {
-        userAgent: "Googlebot-Video",
-        allow: "/",
-        disallow: [],
-      },
     ],
+    // IMPORTANT: Point ONLY to the frontend sitemap index.
+    // Cross-domain sitemaps (pointing to api.avapp.in) cause "Couldn't fetch" errors.
     sitemap: [
-      "https://tegami.avapp.in/sitemap-index.xml",
-      "https://api.avapp.in/public/sitemap.xml",
-      "https://api.avapp.in/public/sitemap-products.xml",
-      "https://api.avapp.in/public/sitemap-shops.xml",
+      `${baseUrl}/sitemap-index.xml`,
     ],
-    host: "https://tegami.avapp.in",
+    host: baseUrl,
   };
 }

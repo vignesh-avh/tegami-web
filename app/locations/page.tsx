@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: "Shops by Location | Find Stores Near You | Tegami",
   description: "Browse local shops and stores by neighborhood, city, and area. Find groceries, essentials, and more in your local community on Tegami.",
   keywords: ["shops near me", "local stores by area", "Boduppal shops", "Hyderabad local stores", "neighborhood shopping"],
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 // Mock locations based on your primary area (Boduppal/Hyderabad)

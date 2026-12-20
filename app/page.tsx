@@ -23,6 +23,17 @@ export const metadata = {
   alternates: {
     canonical: "https://tegami.avapp.in",
   },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   openGraph: {
     title: "Tegami - Local Shops & Products Near You | Instant Pickup",
     description: "Shop local. Save time. Support your neighborhood. Find the best prices for groceries and essentials at stores near you on Tegami.",

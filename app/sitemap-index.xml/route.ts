@@ -4,24 +4,21 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 3600;
 export const fetchCache = 'force-cache';
 
+/**
+ * Main Sitemap Index for tegami.avapp.in
+ * This file points ONLY to sitemaps on the same domain.
+ * Pointing to api.avapp.in directly often causes "Couldn't fetch" errors in GSC.
+ */
 export async function GET() {
   const baseUrl = "https://tegami.avapp.in";
-  const apiBase = "https://api.avapp.in";
   const lastMod = new Date().toISOString();
 
-  // Point to backend XML sitemaps directly - they're generated fresh from DB
+  // Point to LOCAL sitemap routes (which then proxy to the backend)
+  // This satisfies Google's requirement that sitemaps be on the same domain.
   const sitemaps = [
-    { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },
-    { url: `${apiBase}/public/sitemap-products.xml`, lastmod: lastMod },
-    { url: `${apiBase}/public/sitemap-shops.xml`, lastmod: lastMod },
-    // Paginated product sitemaps (if > 5000 products)
-    { url: `${apiBase}/public/sitemap-products.xml?page=2`, lastmod: lastMod },
-    { url: `${apiBase}/public/sitemap-products.xml?page=3`, lastmod: lastMod },
-    { url: `${apiBase}/public/sitemap-products.xml?page=4`, lastmod: lastMod },
-    { url: `${apiBase}/public/sitemap-products.xml?page=5`, lastmod: lastMod },
-    // Paginated shop sitemaps (if > 5000 shops)
-    { url: `${apiBase}/public/sitemap-shops.xml?page=2`, lastmod: lastMod },
-    { url: `${apiBase}/public/sitemap-shops.xml?page=3`, lastmod: lastMod },
+    { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },           // Static pages
+    { url: `${baseUrl}/sitemap-products.xml`, lastmod: lastMod },  // Product proxy
+    { url: `${baseUrl}/sitemap-shops.xml`, lastmod: lastMod },     // Shop proxy
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

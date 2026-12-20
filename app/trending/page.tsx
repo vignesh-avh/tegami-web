@@ -60,7 +60,7 @@ export const metadata: Metadata = {
     locale: "en_IN",
     images: [
       {
-        url: "https://api.avapp.in/og-image.png",
+        url: "https://tegami.avapp.in/og-image.png",
         width: 1200,
         height: 630,
         alt: "Tegami - Trending Products",
@@ -71,7 +71,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Trending Products Near You | Tegami",
     description: "Discover what's trending in your neighborhood! Browse the most viewed and popular products from nearby shops on Tegami.",
-    images: ["https://api.avapp.in/og-image.png"],
+    images: ["https://tegami.avapp.in/og-image.png"],
   },
   robots: {
     index: true,

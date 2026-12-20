@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: "Search Local Shops & Products | Find Everything Nearby | Tegami",
   description: "Search for groceries, essentials, electronics, and clothing at local stores near you. Find the best prices and availability in your neighborhood on Tegami.",
   keywords: ["search shops near me", "local product search", "find grocery items nearby", "price comparison local shops", "Tegami search"],
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 const popularSearches = [

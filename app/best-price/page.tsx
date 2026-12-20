@@ -47,7 +47,7 @@ export const metadata: Metadata = {
     locale: "en_IN",
     images: [
       {
-        url: "https://api.avapp.in/og-image.png",
+        url: "https://tegami.avapp.in/og-image.png",
         width: 1200,
         height: 630,
         alt: "Tegami - Best Price Products",
@@ -58,7 +58,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Best Price Products Near You | Tegami",
     description: "Discover the cheapest products available in nearby shops on Tegami.",
-    images: ["https://api.avapp.in/og-image.png"],
+    images: ["https://tegami.avapp.in/og-image.png"],
   },
   robots: {
     index: true,

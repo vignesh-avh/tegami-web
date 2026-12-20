@@ -84,6 +84,35 @@ export const metadata: Metadata = {
   },
 };
 
+const organizationSchema = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "Tegami",
+  "url": "https://tegami.avapp.in",
+  "logo": "https://tegami.avapp.in/icon-512.png",
+  "image": "https://tegami.avapp.in/og-image.png",
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "telephone": "+91-XXXXXXXXXX",
+    "contactType": "customer service",
+    "areaServed": "IN",
+    "availableLanguage": ["en", "hi", "te"]
+  },
+  "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "Tegami Technologies Pvt Ltd",
+    "addressLocality": "Boduppal",
+    "addressRegion": "Telangana",
+    "postalCode": "500092",
+    "addressCountry": "IN"
+  },
+  "sameAs": [
+    "https://www.facebook.com/tegamiapp",
+    "https://www.instagram.com/tegamiapp",
+    "https://twitter.com/tegamiapp"
+  ]
+};
+
 const websiteSchema = {
   "@context": "https://schema.org",
   "@type": "WebSite",
@@ -97,26 +126,6 @@ const websiteSchema = {
     },
     "query-input": "required name=search_term_string"
   }
-};
-
-const organizationSchema = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  "name": "Tegami",
-  "url": "https://tegami.avapp.in",
-  "logo": "https://tegami.avapp.in/icon-512.png",
-  "contactPoint": {
-    "@type": "ContactPoint",
-    "telephone": "+91-XXXXXXXXXX",
-    "contactType": "customer service",
-    "areaServed": "IN",
-    "availableLanguage": ["en", "hi", "te"]
-  },
-  "sameAs": [
-    "https://www.facebook.com/tegamiapp",
-    "https://www.instagram.com/tegamiapp",
-    "https://twitter.com/tegamiapp"
-  ]
 };
 
 import { GoogleOAuthProvider } from "@react-oauth/google";

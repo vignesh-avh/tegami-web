@@ -6,6 +6,10 @@ export const metadata: Metadata = {
   alternates: {
     canonical: "https://tegami.avapp.in/categories",
   },
+  robots: {
+    index: true,
+    follow: true,
+  },
   openGraph: {
     title: "Shop by Category | Tegami",
     description: "Find local shops by category - groceries, electronics, pharmacy, stationery & more",

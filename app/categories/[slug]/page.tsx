@@ -131,6 +131,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     description: `Find ${category.name.toLowerCase()} shops near you. ${category.description} Compare prices, read reviews, and pickup in-store.`,
     keywords: [...category.keywords, category.name.toLowerCase(), "local shops", "near me", "Tegami"],
     alternates: { canonical: categoryUrl },
+    robots: {
+      index: true,
+      follow: true,
+    },
     openGraph: {
       title: `${category.name} | Tegami`,
       description: `Browse ${category.name.toLowerCase()} shops in your neighborhood on Tegami`,

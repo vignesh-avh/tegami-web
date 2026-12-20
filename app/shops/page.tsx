@@ -13,7 +13,7 @@ export const metadata = {
     locale: "en_IN",
     images: [
       {
-        url: "https://api.avapp.in/og-image.png",
+        url: "https://tegami.avapp.in/og-image.png",
         width: 1200,
         height: 630,
         alt: "Tegami - Local Shops & Products",
@@ -24,7 +24,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "Tegami Shops | Explore Local Stores & Products Near You",
     description: "Discover nearby shops, browse local products, find best deals on Tegami",
-    images: ["https://api.avapp.in/og-image.png"],
+    images: ["https://tegami.avapp.in/og-image.png"],
   },
   robots: {
     index: true,
