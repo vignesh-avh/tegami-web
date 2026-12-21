@@ -36,6 +36,9 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   const [ratingSummary, setRatingSummary] = useState<ShopReviewsResponse['rating_summary'] | null>(null);
   const [popularProducts, setPopularProducts] = useState<PopularProduct[]>([]);
   const [recommendedProducts, setRecommendedProducts] = useState<RecommendedProduct[]>([]);
+
+  // Product clicked from home screen - highlight top-to-bottom (popular -> recommended -> vertical list)
+  const [productIdToHighlight, setProductIdToHighlight] = useState<string | null>(null);
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [productsLoading, setProductsLoading] = useState(false);
   const [showWriteReview, setShowWriteReview] = useState(false);
@@ -183,16 +186,9 @@ useEffect(() => {
 
     // Check for productId in URL to highlight
     const urlParams = new URLSearchParams(window.location.search);
-    const productIdToHighlight = urlParams.get("highlight");
-    if (productIdToHighlight) {
-        setTimeout(() => {
-            const el = document.getElementById(`product-${productIdToHighlight}`);
-            if (el) {
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.classList.add('ring-4', 'ring-[#6200EE]', 'transition-all', 'duration-500');
-                setTimeout(() => el.classList.remove('ring-4', 'ring-[#6200EE]'), 2000);
-            }
-        }, 1000);
+    const productIdFromUrl = urlParams.get("highlight");
+    if (productIdFromUrl) {
+      setProductIdToHighlight(productIdFromUrl);
     }
 
     // Fetch reviews, popular, and recommended products
@@ -312,19 +308,27 @@ useEffect(() => {
       .filter(p => {
         const pName = p.name || (p as any).product_name || "";
         return pName.toLowerCase().includes(searchQuery.toLowerCase());
-      })
-      .sort((a, b) => {
-        const aSale = a.isOnSale && new Date(a.saleEndDate || 0) > new Date();
-        const bSale = b.isOnSale && new Date(b.saleEndDate || 0) > new Date();
-        if (aSale && !bSale) return -1;
-        if (!aSale && bSale) return 1;
-        if (a.inStock && !b.inStock) return -1;
-        if (!a.inStock && b.inStock) return 1;
-        return 0;
       });
 
+    // If the clicked product is found in popular or recommended sections (higher up on screen),
+    // do NOT reorder the vertical list — top-to-bottom priority means we scroll to the section where
+    // it appears first. Only bring it to top of vertical list when it's NOT in popular/recommended.
+    const isInPopular = productIdToHighlight && popularProducts.some(p => p._id === productIdToHighlight);
+    const isInRecommended = productIdToHighlight && recommendedProducts.some(p => p._id === productIdToHighlight);
+    const needsVerticalReorder = productIdToHighlight && !isInPopular && !isInRecommended;
+
+    const reordered = needsVerticalReorder
+      ? sorted.sort((a, b) => {
+          const aIsHighlighted = (a.id || (a as any)._id || (a as any).product_id) === productIdToHighlight;
+          const bIsHighlighted = (b.id || (b as any)._id || (b as any).product_id) === productIdToHighlight;
+          if (aIsHighlighted && !bIsHighlighted) return -1;
+          if (!aIsHighlighted && bIsHighlighted) return 1;
+          return 0;
+        })
+      : sorted;
+
     const seen = new Set<any>();
-    return sorted.filter((p) => {
+    return reordered.filter((p) => {
       const key = p.id || (p as any)._id || (p as any).product_id;
       if (!key) return true;
       if (seen.has(key)) return false;
@@ -332,6 +336,37 @@ useEffect(() => {
       return true;
     });
   })();
+
+  // Auto-scroll to highlighted product top-to-bottom: popular -> recommended -> vertical list
+  const highlightedProductScrolledRef = useRef(false);
+  useEffect(() => {
+    // Reset ref when a new highlight target arrives
+    highlightedProductScrolledRef.current = false;
+    if (!productIdToHighlight) return;
+
+    const highlightProduct = (selector: string) => {
+      const el = document.querySelector(selector);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        highlightedProductScrolledRef.current = true;
+        return true;
+      }
+      return false;
+    };
+
+    // 1. Popular section (topmost)
+    if (!highlightProduct(`[data-highlight-carousel="${productIdToHighlight}"]`)) {
+      // 2. Recommended section (also rendered as carousel with same attribute)
+      if (!highlightProduct(`[data-highlight-carousel="${productIdToHighlight}"]`)) {
+        // 3. Vertical scroll list (brought to top by reorder above)
+        const el = document.getElementById(`product-${productIdToHighlight}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          highlightedProductScrolledRef.current = true;
+        }
+      }
+    }
+  }, [productIdToHighlight, popularProducts, recommendedProducts]);
 
 const distanceText = userLocation ? (
   (() => {
@@ -570,6 +605,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       userId={userId}
       shopId={shopId}
       tableNumber={tableNumber || undefined}
+      highlightId={productIdToHighlight || undefined}
     />
   )}
   {isBrowsing && recommendedFiltered.length > 0 && (
@@ -581,6 +617,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       userId={userId}
       shopId={shopId}
       tableNumber={tableNumber || undefined}
+      highlightId={productIdToHighlight || undefined}
     />
   )}
 
@@ -625,6 +662,11 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
     </div>
   ) : (
     <>
+      {/* BROWSE ALL PRODUCTS HEADING */}
+      <div className="px-4 mb-3">
+        <h3 className="text-[16px] font-medium text-[#121212]">Browse All Products</h3>
+      </div>
+
       {/* Mobile Staggered Grid (2 columns, interleaved for natural vertical flow) */}
       <div className="flex sm:hidden gap-3 items-start">
         <div className="flex-1 flex flex-col gap-3">
@@ -637,6 +679,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
                 shopId={shopId}
                 tableNumber={tableNumber || undefined}
                 variant={product.category === "Fashion" ? "fashion" : "default"}
+                isHighlighted={!!productIdToHighlight && (product.id || (product as any)._id || (product as any).product_id) === productIdToHighlight}
               />
             </div>
           ))}
@@ -651,6 +694,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
                 shopId={shopId}
                 tableNumber={tableNumber || undefined}
                 variant={product.category === "Fashion" ? "fashion" : "default"}
+                isHighlighted={!!productIdToHighlight && (product.id || (product as any)._id || (product as any).product_id) === productIdToHighlight}
               />
             </div>
           ))}
@@ -668,6 +712,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
               shopId={shopId}
               tableNumber={tableNumber || undefined}
               variant={product.category === "Fashion" ? "fashion" : "default"}
+              isHighlighted={!!productIdToHighlight && (product.id || (product as any)._id || (product as any).product_id) === productIdToHighlight}
             />
           </div>
         ))}
@@ -1135,7 +1180,8 @@ function ProductCarousel({
   shop,
   userId,
   shopId,
-  tableNumber
+  tableNumber,
+  highlightId
 }: {
   title: string;
   subtitle: string;
@@ -1144,9 +1190,11 @@ function ProductCarousel({
   userId: string | null;
   shopId: string;
   tableNumber?: number;
+  highlightId?: string;
 }) {
   const [scrollPos, setScrollPos] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
+  const carouselItemRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const scrollLeft = () => {
     containerRef.current?.scrollBy({ left: -280, behavior: 'smooth' });
@@ -1181,13 +1229,22 @@ function ProductCarousel({
           onScroll={handleScroll}
         >
           {products.map((product) => (
-            <div key={product._id} className="flex-shrink-0 w-[180px]">
+            <div
+              key={product._id}
+              className="flex-shrink-0 w-[180px]"
+              ref={el => {
+                if (el) carouselItemRefs.current.set(product._id, el);
+                else carouselItemRefs.current.delete(product._id);
+              }}
+              data-highlight-carousel={product._id === highlightId ? product._id : undefined}
+            >
               <ProductCarouselCard
                 product={product}
                 shop={shop}
                 userId={userId}
                 shopId={shopId}
                 tableNumber={tableNumber}
+                isHighlighted={product._id === highlightId}
               />
             </div>
           ))}
@@ -1222,14 +1279,17 @@ function ProductCarouselCardComponent({
   shop,
   userId,
   shopId,
-  tableNumber
+  tableNumber,
+  isHighlighted = false
 }: {
   product: PopularProduct | RecommendedProduct;
   shop: ShopDetails;
   userId: string | null;
   shopId: string;
   tableNumber?: number;
+  isHighlighted?: boolean;
 }) {
+  const carouselRingRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const [showZoomedImage, setShowZoomedImage] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -1307,7 +1367,7 @@ function ProductCarouselCardComponent({
 
   return (
     <>
-      <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col h-full">
+      <div className={`bg-white rounded-[16px] shadow-sm overflow-hidden flex flex-col h-full relative ${isHighlighted ? 'ring-2 ring-[#6200EE]/60 animate-highlight-pulse outline-none' : 'border border-[#E0E0E0]/50'}`} ref={carouselRingRef}>
   {/* IMAGE AREA */}
   <div
     className={`${imageHeight} relative p-1 bg-white flex justify-center items-center cursor-pointer overflow-hidden`}
@@ -1444,7 +1504,7 @@ function ProductCarouselCardComponent({
 const ProductCarouselCard = memo(ProductCarouselCardComponent);
 
 // --- PRODUCT CARD COMPONENT (for main grid) ---
-function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, variant = "default" }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number, variant?: "default" | "fashion" }) {
+function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, variant = "default", isHighlighted = false }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number, variant?: "default" | "fashion", isHighlighted?: boolean }) {
   const router = useRouter();
   const daysSinceUpdate = getDaysSinceUpdate(product.last_updated);
   const isOutOfStock = !product.inStock;
@@ -1580,7 +1640,7 @@ function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, 
 
   return (
     <>
-      <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0]/50 overflow-hidden flex flex-col">
+      <div className={`bg-white rounded-[16px] shadow-sm overflow-hidden flex flex-col relative ${isHighlighted ? 'ring-2 ring-[#6200EE]/60 animate-highlight-pulse outline-none' : 'border border-[#E0E0E0]/50'}`}>
         {/* IMAGE AREA */}
         <div
           className={`${imageAspect} relative p-1 bg-white flex justify-center items-center cursor-pointer overflow-hidden`}

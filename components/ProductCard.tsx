@@ -163,7 +163,7 @@ const ProductCard = memo(function ProductCard({ product, sectionType, showShopRa
   };
 
   return (
-    <Link href={`/shop/${product.shop_id}`} className={`block ${cardWidth} flex-shrink-0 snap-start`}>
+    <Link href={`/shop/${product.shop_id}?highlight=${product._id}`} className={`block ${cardWidth} flex-shrink-0 snap-start`}>
       <div className="bg-white rounded-[16px] shadow-sm border border-[#E0E0E0] overflow-hidden flex flex-col h-full transition-transform active:scale-[0.98] touch-action-manipulation">
         {/* Image Area - height varies by variant */}
         <div className={`${imageHeight} bg-white relative p-2 flex justify-center items-center`}>
