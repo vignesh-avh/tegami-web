@@ -1574,9 +1574,9 @@ function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, 
     }
   };
 
-  // Fashion gets 4:5 portrait, others get square
+  // Fashion gets 4:5 portrait; others match the Popular/Recommended cards (150px image on mobile, same 6:5 proportion on larger screens)
   const isFashion = variant === "fashion";
-  const imageAspect = isFashion ? "aspect-[4/5]" : "aspect-square";
+  const imageAspect = isFashion ? "aspect-[4/5]" : "h-[150px] sm:h-auto sm:aspect-[6/5]";
 
   return (
     <>
