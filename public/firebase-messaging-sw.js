@@ -63,7 +63,8 @@ self.addEventListener('notificationclick', (event) => {
   if (data.product_id) {
     url = `/product/${data.product_id}`;
   } else if (data.shop_id) {
-    url = `/shop/${data.shop_id}`;
+    const table = data.table_number && data.table_number !== "0" ? `?table=${data.table_number}` : "";
+    url = `/shop/${data.shop_id}${table}`;
   } else if (data.section) {
     url = `/${data.section}`;
   } else {

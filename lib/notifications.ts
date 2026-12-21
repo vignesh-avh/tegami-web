@@ -635,10 +635,13 @@ export function useNotificationPermissions() {
 export function handleNotificationClick(payload: NotificationPayload) {
   const { data } = payload;
 
+  // Build the shop URL with table_number preserved so the owner lands on the
+  // correct table context when tapping a QR-scanned order notification.
   if (data?.product_id) {
     window.location.href = `/product/${data.product_id}`;
   } else if (data?.shop_id) {
-    window.location.href = `/shop/${data.shop_id}`;
+    const table = data.table_number && data.table_number !== "0" ? `?table=${data.table_number}` : "";
+    window.location.href = `/shop/${data.shop_id}${table}`;
   } else if (data?.section) {
     window.location.href = `/${data.section}`;
   } else {

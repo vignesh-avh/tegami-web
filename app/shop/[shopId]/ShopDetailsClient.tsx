@@ -871,7 +871,7 @@ function ReviewsSection({
               </button>
             </div>
 
-            <div className="overflow-y-auto overscroll-contain px-4 md:px-6 pb-6 space-y-3">
+            <div className="overflow-y-auto overscroll-contain px-4 md:px-6 pb-4 space-y-2">
               {/* Write review - always at the top */}
               {userId ? (
                 !hasReviewed && (
@@ -966,8 +966,8 @@ function ReviewCard({ review }: { review: OwnerReview }) {
 };
 
   return (
-    <div className="border border-[#E5E7EB] rounded-[12px] p-4">
-      <div className="flex items-start justify-between gap-3 mb-2">
+    <div className="border border-[#E5E7EB] rounded-[12px] p-3 mb-2">
+      <div className="flex items-start justify-between gap-2 mb-1">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1">
             <span className="font-semibold text-[#121212] truncate">{review.user_name}</span>
@@ -985,11 +985,11 @@ function ReviewCard({ review }: { review: OwnerReview }) {
       </div>
 
       {review.comment && (
-        <p className="text-[13px] text-[#121212] leading-relaxed mb-3">{review.comment}</p>
+        <p className="text-[13px] text-[#121212] leading-relaxed mb-2">{review.comment}</p>
       )}
 
       {review.photos.length > 0 && (
-        <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
+        <div className="flex gap-2 overflow-x-auto pb-1 mb-2">
           {review.photos.map((photo, idx) => (
             <img
               key={idx}
@@ -1003,7 +1003,7 @@ function ReviewCard({ review }: { review: OwnerReview }) {
       )}
 
       {review.owner_response && (
-        <div className="bg-[#F3E8FF] rounded-[10px] p-3 mt-3 border border-[#E9D5FF]">
+        <div className="bg-[#F3E8FF] rounded-[10px] p-2 mt-2 border border-[#E9D5FF]">
           <div className="flex items-center gap-1.5 mb-1">
             <svg className="w-4 h-4 text-[#7C3AED]" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10.894 2.553a4.998 4.998 0 00-1.788 0 4.998 4.998 0 000 7.071l5.147 5.146a1 1 0 001.414-1.414l-4.83-4.83a2.997 2.997 0 010-4.243l4.83-4.83a1 1 0 10-1.414-1.414l-5.146 5.146z" clipRule="evenodd" /></svg>
             <span className="text-xs font-semibold text-[#7C3AED] uppercase tracking-wide">Owner Response</span>

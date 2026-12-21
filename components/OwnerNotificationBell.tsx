@@ -227,10 +227,20 @@ export function OwnerNotificationBell({ ownerId, iconTint = "#6B7280" }: OwnerNo
         )}
 
         <div className="flex-1 min-w-0">
-          <p className={`text-sm font-medium ${isNew ? "font-bold" : "font-normal"} text-gray-900 line-clamp-2`}>
-            {item.title}
-          </p>
-          <p className="text-sm text-gray-600 mt-1 line-clamp-3">{item.body}</p>
+          {/* Build the body text with table context when the notification is for a table order */}
+          {(() => {
+            const tableNum = item.data?.table_number;
+            const hasTable = tableNum != null && tableNum !== "" && tableNum !== "0" && tableNum !== "undefined";
+            const tableSuffix = hasTable ? ` — Table ${tableNum}` : "";
+            return (
+              <>
+                <p className={`text-sm font-medium ${isNew ? "font-bold" : "font-normal"} text-gray-900 line-clamp-2`}>
+                  {item.title}
+                </p>
+                <p className="text-sm text-gray-600 mt-1 line-clamp-3">{item.body}{tableSuffix}</p>
+              </>
+            );
+          })()}
 
           {/* Multiple customers asking */}
           {item.type === "availability_request" && item.askCount > 1 && !item.answered && (

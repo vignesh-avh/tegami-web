@@ -164,7 +164,13 @@ export default function NotificationsPage() {
               )}
             </div>
 
-            <p className="text-sm text-gray-600 mt-1 line-clamp-3">{item.body}</p>
+            {/* Build the body text with table context when the notification is for a table order */}
+            {(() => {
+              const tableNum = item.data?.table_number;
+              const hasTable = tableNum != null && tableNum !== "" && tableNum !== "0" && tableNum !== "undefined";
+              const tableSuffix = hasTable ? ` — Table ${tableNum}` : "";
+              return <p className="text-sm text-gray-600 mt-1 line-clamp-3">{item.body}{tableSuffix}</p>;
+            })()}
 
             {/* Multiple customers asking */}
             {item.type === "availability_request" && item.askCount > 1 && !item.answered && (
