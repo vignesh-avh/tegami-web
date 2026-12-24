@@ -178,7 +178,7 @@ export default function AboutPage() {
                 </li>
               </ol>
               <p className="text-red-600 font-medium mt-4">
-                "Next time, he opens Amazon. The local store never gets a second chance."
+                "Next time this person opens online platforms. The local store never gets a second chance."
               </p>
             </div>
             <div>
@@ -191,6 +191,33 @@ export default function AboutPage() {
                 <li><strong>0 second chances for the store</strong></li>
               </ul>
             </div>
+          </div>
+        </div>
+
+        {/* ===== OUR TEAM ===== */}
+        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
+          <h2 className="text-3xl font-bold text-[#121212] mb-6">
+            Our Team
+          </h2>
+          <div className="grid md:grid-cols-3 gap-8">
+            {team.map((member) => (
+              <div key={member.name} className="text-center">
+                <div className="w-24 h-24 bg-[#6200EE] rounded-full mx-auto mb-4 flex items-center justify-center">
+                  <span className="text-4xl font-bold text-white">{member.name[0]}</span>
+                </div>
+                <h4 className="text-xl font-bold text-[#121212]">{member.name}</h4>
+                <p className="text-[#6200EE] font-medium text-sm mb-3 uppercase tracking-wider">{member.role}</p>
+                <p className="text-gray-600 text-sm mb-4 leading-relaxed">{member.description}</p>
+                <a
+                  href={`https://instagram.com/${member.ig}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center text-sm font-semibold text-[#6200EE] hover:underline"
+                >
+                  @{member.ig}
+                </a>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -445,17 +472,17 @@ export default function AboutPage() {
               </tr>
               <tr>
                 <td className="py-4 font-semibold">
-                  Coin purchase (UPI)
+                  Coins on signup
                 </td>
-                <td className="py-4 text-gray-600">Revenue</td>
-                <td className="py-4 text-gray-600">Customer</td>
+                <td className="py-4 text-gray-600">Free</td>
+                <td className="py-4 text-gray-600">Given at registration</td>
               </tr>
             </tbody>
           </table>
 
           <p className="text-center text-gray-500">
             <strong>Typical customer:</strong> 15 items/week × 3 coins ≈ 45 coins/week
-            ≈ 180 coins/month, about ₹180 in route savings.
+            ≈ 180 coins/month, about ₹180 in route savings — all free, no purchase needed.
           </p>
           <p className="text-center text-gray-500">
             <strong>Platform revenue:</strong> Coin top-ups via UPI. No commission from
