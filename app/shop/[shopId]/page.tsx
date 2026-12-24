@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import ShopDetailsClient from "./ShopDetailsClient";
 import { Product } from "../../../lib/types";
@@ -26,6 +27,10 @@ export async function generateMetadata({ params, searchParams }: {
     description: product ? `Buy ${product.name} for ₹${product.price} at ${shop.name} on Tegami. Visit store for in-store pickup.` : (shop.description || `Explore local products, deals, and offers at ${shop.name} in your neighborhood on Tegami. In-store pickup only.`),
     alternates: {
       canonical: shopUrl,
+    },
+    robots: {
+      index: shop.products && shop.products.length > 0,
+      follow: true,
     },
     openGraph: {
       title: product ? `${product.name} | ${shop.name}` : shop.name,
@@ -213,7 +218,7 @@ export default async function ShopDetailsPage({ params }: { params: Promise<{ sh
   const shopData = await getShopData(awaitedParams.shopId);
   const shop = shopData?.shop;
 
-  if (!shop) return null;
+  if (!shop) return notFound();
 
   const shopUrl = `https://tegami.avapp.in/shop/${awaitedParams.shopId}`;
 

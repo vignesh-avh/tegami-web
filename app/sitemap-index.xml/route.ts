@@ -16,7 +16,7 @@ export async function GET() {
   // Point to LOCAL sitemap routes (which then proxy to the backend)
   // This satisfies Google's requirement that sitemaps be on the same domain.
   const sitemaps = [
-    { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },           // Static pages
+    { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },           // Static pages (home, welcome, about, contact, etc.)
     { url: `${baseUrl}/sitemap-products.xml`, lastmod: lastMod },  // Product proxy
     { url: `${baseUrl}/sitemap-shops.xml`, lastmod: lastMod },     // Shop proxy
   ];

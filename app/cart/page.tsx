@@ -148,23 +148,23 @@ function CartScreenContent() {
       setBackendActivePickups(res.active_pickups);
       const localPickups = getPickups(userId);
 
-      if (res.active_pickups.length === 0 && localPickups.length > 0) return;
-
       const activeShopIds = res.active_pickups.flatMap((o: any) => o.shop_locations?.map((s: any) => s.shop_id) || []).filter(Boolean);
 
-      if (userLoc && activeShopIds.length > 0) {
-        fetchMultiShopRoute(userLoc.lat, userLoc.lng, activeShopIds);
-      }
-
-      if (res.active_pickups.length > 0 && activeShopIds.length > 0) {
+      // Sync local pickups with the backend: remove shops that are no longer
+      // active on the server (e.g. expired after 24h without being marked as
+      // picked up). Mirrors Android CartViewModel.fetchBackendActivePickups.
+      if (localPickups.length > 0) {
         const staleShops = localPickups.filter(p => !activeShopIds.includes(p.shop_id)).map(p => p.shop_id);
 
         if (staleShops.length > 0) {
-          let currentPickups = localPickups;
-          staleShops.forEach(id => { currentPickups = currentPickups.filter(p => p.shop_id !== id); });
+          const currentPickups = localPickups.filter(p => !staleShops.includes(p.shop_id));
           savePickups(userId, currentPickups);
           setActivePickups(currentPickups);
         }
+      }
+
+      if (userLoc && activeShopIds.length > 0) {
+        fetchMultiShopRoute(userLoc.lat, userLoc.lng, activeShopIds);
       }
     }
   };

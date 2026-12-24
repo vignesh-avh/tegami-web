@@ -48,7 +48,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    // IMPORTANT: Point ONLY to the frontend sitemap index.
+    // Point ONLY to the frontend sitemap index (same domain).
     // Cross-domain sitemaps (pointing to api.avapp.in) cause "Couldn't fetch" errors.
     sitemap: [
       `${baseUrl}/sitemap-index.xml`,

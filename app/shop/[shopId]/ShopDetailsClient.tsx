@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef, memo } from "react";
+import { useEffect, useState, useRef, useCallback, memo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   recordShopView,
@@ -26,6 +26,17 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
 
   // Capture table number from URL query parameter
   const [tableNumber, setTableNumber] = useState<number | null>(null);
+
+  // Inline "Added to cart" confirmation shown right where the user tapped,
+  // instead of a blocking alert — keeps the shop page as the source of truth.
+  const [addedToast, setAddedToast] = useState<{ productName: string; timestamp: number } | null>(null);
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const showAddedToast = useCallback((productName: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setAddedToast({ productName, timestamp: Date.now() });
+    toastTimerRef.current = setTimeout(() => setAddedToast(null), 3500);
+  }, []);
 
   const [shop, setShop] = useState<ShopDetails>(initialShop);
   const [searchQuery, setSearchQuery] = useState("");
@@ -59,6 +70,13 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   useEffect(() => {
     zoomStateRef.current = { scale: zoomScale, pos: zoomPos };
   }, [zoomScale, zoomPos]);
+
+  // Clean up toast timer on unmount
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Native wheel handler for zoom modal - optimized to prevent layout thrashing
   useEffect(() => {
@@ -413,6 +431,26 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
         </div>
       </div>
 
+      {/* INLINE "ADDED TO CART" TOAST — appears right where the user tapped,
+           confirms the action without forcing them back to the home screen. */}
+      {addedToast && (
+        <div
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] flex items-center gap-2 bg-[#6200EE] text-white px-4 py-2.5 rounded-full shadow-xl border border-white/20"
+          role="status"
+          aria-live="polite"
+          style={{
+            animation: "avToastSlide 0.35s ease-out forwards",
+          }}
+        >
+          <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+          </svg>
+          <p className="text-[13px] font-medium text-black/80 whitespace-nowrap">
+            {addedToast.productName} added to cart
+          </p>
+        </div>
+      )}
+
       {/* MAIN CONTENT */}
       <div className="max-w-7xl mx-auto px-3 pt-3 pb-6 md:px-8 md:pt-4 space-y-2.5 md:space-y-4">
         {/* HERO BANNER */}
@@ -606,6 +644,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       shopId={shopId}
       tableNumber={tableNumber || undefined}
       highlightId={productIdToHighlight || undefined}
+      onAdded={showAddedToast}
     />
   )}
   {isBrowsing && recommendedFiltered.length > 0 && (
@@ -618,6 +657,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
       shopId={shopId}
       tableNumber={tableNumber || undefined}
       highlightId={productIdToHighlight || undefined}
+      onAdded={showAddedToast}
     />
   )}
 
@@ -680,6 +720,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
                 tableNumber={tableNumber || undefined}
                 variant={product.category === "Fashion" ? "fashion" : "default"}
                 isHighlighted={!!productIdToHighlight && (product.id || (product as any)._id || (product as any).product_id) === productIdToHighlight}
+                onAdded={showAddedToast}
               />
             </div>
           ))}
@@ -695,6 +736,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
                 tableNumber={tableNumber || undefined}
                 variant={product.category === "Fashion" ? "fashion" : "default"}
                 isHighlighted={!!productIdToHighlight && (product.id || (product as any)._id || (product as any).product_id) === productIdToHighlight}
+                onAdded={showAddedToast}
               />
             </div>
           ))}
@@ -713,6 +755,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
               tableNumber={tableNumber || undefined}
               variant={product.category === "Fashion" ? "fashion" : "default"}
               isHighlighted={!!productIdToHighlight && (product.id || (product as any)._id || (product as any).product_id) === productIdToHighlight}
+              onAdded={showAddedToast}
             />
           </div>
         ))}
@@ -1181,7 +1224,8 @@ function ProductCarousel({
   userId,
   shopId,
   tableNumber,
-  highlightId
+  highlightId,
+  onAdded
 }: {
   title: string;
   subtitle: string;
@@ -1191,6 +1235,7 @@ function ProductCarousel({
   shopId: string;
   tableNumber?: number;
   highlightId?: string;
+  onAdded?: (productName: string) => void;
 }) {
   const [scrollPos, setScrollPos] = useState(0);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1245,6 +1290,7 @@ function ProductCarousel({
                 shopId={shopId}
                 tableNumber={tableNumber}
                 isHighlighted={product._id === highlightId}
+                onAdded={onAdded}
               />
             </div>
           ))}
@@ -1280,7 +1326,8 @@ function ProductCarouselCardComponent({
   userId,
   shopId,
   tableNumber,
-  isHighlighted = false
+  isHighlighted = false,
+  onAdded
 }: {
   product: PopularProduct | RecommendedProduct;
   shop: ShopDetails;
@@ -1288,6 +1335,7 @@ function ProductCarouselCardComponent({
   shopId: string;
   tableNumber?: number;
   isHighlighted?: boolean;
+  onAdded?: (productName: string) => void;
 }) {
   const carouselRingRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -1338,8 +1386,17 @@ function ProductCarouselCardComponent({
       router.replace(`/login?callbackUrl=${encodeURIComponent(currentUrl)}`);
       return;
     }
+    const pName = fullProduct?.name || product.product_name;
     addItem(userId, (fullProduct ?? product) as unknown as Product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports, tableNumber || undefined);
-    alert(`${fullProduct?.name || product.product_name} added!`);
+
+    // Notify the home page cart dock to refresh, so the count stays in sync
+    // even before the customer navigates back to the home screen.
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('av:cart-updated'));
+    }
+
+    // Inline confirmation right here on the shop page — no blocking alert.
+    onAdded?.(pName);
   };
 
   const handleAskAvailability = async () => {
@@ -1504,7 +1561,7 @@ function ProductCarouselCardComponent({
 const ProductCarouselCard = memo(ProductCarouselCardComponent);
 
 // --- PRODUCT CARD COMPONENT (for main grid) ---
-function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, variant = "default", isHighlighted = false }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number, variant?: "default" | "fashion", isHighlighted?: boolean }) {
+function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, variant = "default", isHighlighted = false, onAdded }: { product: Product, shop: ShopDetails, userId: string | null, shopId: string, tableNumber?: number, variant?: "default" | "fashion", isHighlighted?: boolean, onAdded?: (productName: string) => void }) {
   const router = useRouter();
   const daysSinceUpdate = getDaysSinceUpdate(product.last_updated);
   const isOutOfStock = !product.inStock;
@@ -1600,7 +1657,16 @@ function ShopProductCardComponent({ product, shop, userId, shopId, tableNumber, 
     }
     const pName = product.name || (product as any).product_name || "Item";
     addItem(userId, product, shop._id || shopId, shop.name, shop.latitude, shop.longitude, shop.pickups, shop.reports, tableNumber || undefined);
-    alert(`${pName} added!`);
+
+    // Notify the home page cart dock to refresh, so the count stays in sync
+    // even before the customer navigates back to the home screen.
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('av:cart-updated'));
+    }
+
+    // Inline confirmation right here on the shop page — no blocking alert,
+    // no need to leave to verify the cart.
+    onAdded?.(pName);
   };
 
   const handleAskAvailability = async () => {
