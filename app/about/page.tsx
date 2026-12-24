@@ -149,11 +149,12 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* ===== THE HOOK SCENARIO ===== */}
+      {/* ===== OUR STORY ===== */}
+      {/* Changed from "The Hook" to "Our Story" - easier to understand */}
       <div className="max-w-4xl mx-auto px-6 -mt-10">
         <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
           <h2 className="text-3xl font-bold text-[#121212] mb-6">
-            The Hook
+            Our Story
           </h2>
           <p className="text-gray-600 text-sm mb-8">
             <strong>45 minutes. 3 shops. One USB-C hub.</strong>
@@ -396,29 +397,6 @@ export default function AboutPage() {
           </p>
         </div>
 
-        {/* ===== GROWTH ===== */}
-        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
-          <h2 className="text-3xl font-bold text-[#121212] mb-6">
-            Growth & Verification
-          </h2>
-
-          <p className="text-gray-600 mb-6">
-            A free website, a reputation engine, a trust ladder:
-            <code className="bg-gray-100 px-2 rounded text-sm">
-              tegami.avapp.in/shop/[shopId]
-            </code>
-          </p>
-
-          <p className="text-gray-600 mb-6">
-            <strong>Schema.org LocalBusiness, Store and Product markup:</strong>
-          </p>
-          <ul className="list-disc list-inside space-y-2 text-gray-700">
-            <li>Live price, stock and availability per product</li>
-            <li>Ratings and owner replies indexed by Google</li>
-            <li>Sitemap and crawlable endpoints for every shop</li>
-          </ul>
-        </div>
-
         {/* ===== LOYALTY LOOP ===== */}
         <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
           <h2 className="text-3xl font-bold text-[#121212] mb-6">
@@ -564,52 +542,20 @@ export default function AboutPage() {
           </table>
         </div>
 
-        {/* ===== WHAT COMES NEXT ===== */}
+        {/* ===== HOW WE GROW ===== */}
         <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100 overflow-hidden">
           <h2 className="text-3xl font-bold text-[#121212] mb-6">
-            What Comes Next
+            How We Grow
           </h2>
 
           <p className="text-gray-600 mb-6">
-            Built to scale, growing in phases:
-          </p>
-
-          <ul className="list-disc list-inside space-y-3 text-gray-700">
-            <li>
-              Delivery toggle (opt-feature, never forced, arrives only when store density
-              supports it)
-            </li>
-            <li>Owner plan ₹999/mo</li>
-            <li>B2B wholesale</li>
-            <li>Working capital</li>
-            <li>ONDC + agent</li>
-            <li>White-label A...</li>
-          </ul>
-        </div>
-
-        {/* ===== TECHNOLOGY STACK ===== */}
-        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
-          <h2 className="text-3xl font-bold text-[#121212] mb-6">
-            Technology
-          </h2>
-
-          <p className="text-gray-600 mb-6">
-            <strong>Web:</strong> Next.js on Cloudflare Workers
+            we may start and provide delivery only after we create some density or cover
+            one area completely so that there is some density of shops and users and from
+            there we will cover everything
           </p>
           <p className="text-gray-600 mb-6">
-            <strong>Real-time:</strong> WebSocket + FCM
-          </p>
-          <p className="text-gray-600 mb-6">
-            <strong>Android:</strong> Kotlin, Jetpack Compose
-          </p>
-          <p className="text-gray-600 mb-6">
-            <strong>Maps:</strong> Ola Maps + MapLibre
-          </p>
-          <p className="text-gray-600 mb-6">
-            <strong>Backend:</strong> FastAPI + MongoDB
-          </p>
-          <p className="text-gray-600 mb-6">
-            <strong>Images:</strong> S3 + CloudFront
+            will visit each store to verify and take reviews from owners and take
+            suggestions
           </p>
         </div>
 
