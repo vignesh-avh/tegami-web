@@ -13,7 +13,9 @@ export const metadata: Metadata = {
     "pickup platform",
     "Hyderabad startup",
   ],
-  canonical: "https://tegami.avapp.in/about",
+  alternates: {
+    canonical: "https://tegami.avapp.in/about",
+  },
 };
 
 // ===== SCHEMA MARKUP =====
@@ -158,20 +160,18 @@ export default function AboutPage() {
           </p>
           <div className="grid md:grid-cols-2 gap-6 text-gray-700 leading-relaxed">
             <div>
-              <h3 className="text-xl font-semibold text-[#6200EE] mb-3">The Scenario</h3>
+              <h3 className="text-xl font-semibold text-[#6200EE] mb-3">
+                The Scenario
+              </h3>
               <ol className="list-decimal list-inside space-y-2">
-                <li>
-                  Google Maps — 12 pins. No stock. No prices.
-                </li>
+                <li>Google Maps — 12 pins. No stock. No prices.</li>
                 <li>
                   Calls 3 shops — 2 don't answer. 1 says "maybe, come check."
                 </li>
                 <li>
                   Drives 25 minutes — They have a 60W hub. He needed 100W.
                 </li>
-                <li>
-                  Third shop has it — ₹1,200, after 45 minutes.
-                </li>
+                <li>Third shop has it — ₹1,200, after 45 minutes.</li>
                 <li>
                   Amazon — Same hub: ₹950, delivered tomorrow.
                 </li>
@@ -182,17 +182,12 @@ export default function AboutPage() {
             </div>
             <div>
               <h3 className="text-xl font-semibold text-[#03DAC6] mb-3">
-The Losses</h3>
+                The Losses
+              </h3>
               <ul className="list-disc list-inside space-y-2">
-                <li>
-                  <strong>30–90 min lost per failed trip</strong>
-                </li>
-                <li>
-                  <strong>₹50–150 fuel wasted per drive</strong>
-                </li>
-                <li>
-                  <strong>0 second chances for the store</strong>
-                </li>
+                <li><strong>30–90 min lost per failed trip</strong></li>
+                <li><strong>₹50–150 fuel wasted per drive</strong></li>
+                <li><strong>0 second chances for the store</strong></li>
               </ul>
             </div>
           </div>
@@ -210,18 +205,12 @@ The Losses</h3>
                 The Customer Loses
               </h3>
               <ul className="space-y-3">
-                <li>
-                  <strong>Time:</strong> 30–90 minutes per failed trip
-                </li>
+                <li><strong>Time:</strong> 30–90 minutes per failed trip</li>
                 <li>
                   <strong>Money:</strong> Pays more locally; cannot compare prices
                 </li>
-                <li>
-                  <strong>Trust:</strong> "Local stores never have what I need."
-                </li>
-                <li>
-                  <strong>Convenience:</strong> No cart, no route, no reviews
-                </li>
+                <li><strong>Trust:</strong> "Local stores never have what I need."</li>
+                <li><strong>Convenience:</strong> No cart, no route, no reviews</li>
               </ul>
               <p className="italic font-medium text-gray-500">
                 "Local stores never have what I need." — This is the trust we want
@@ -234,18 +223,10 @@ The Losses</h3>
                 The Store Owner Loses
               </h3>
               <ul className="space-y-3">
-                <li>
-                  <strong>Intent:</strong> High-intent searchers go elsewhere
-                </li>
-                <li>
-                  <strong>Basket:</strong> In-store shoppers add 2–3x more items
-                </li>
-                <li>
-                  <strong>Reputation:</strong> No reviews, no trust signal
-                </li>
-                <li>
-                  <strong>Data:</strong> Zero insight into what people want
-                </li>
+                <li><strong>Intent:</strong> High-intent searchers go elsewhere</li>
+                <li><strong>Basket:</strong> In-store shoppers add 2–3x more items</li>
+                <li><strong>Reputation:</strong> No reviews, no trust signal</li>
+                <li><strong>Data:</strong> Zero insight into what people want</li>
               </ul>
               <p className="italic font-medium text-gray-500">
                 Stores are not losing to better stores. They are losing to visibility.
@@ -341,7 +322,7 @@ The Losses</h3>
           </p>
         </div>
 
-        {/* ===== STORE OWNERS ===== */}
+        {/* ===== FOR STORE OWNERS ===== */}
         <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
           <h2 className="text-3xl font-bold text-[#121212] mb-6">
             For Store Owners
@@ -423,7 +404,9 @@ The Losses</h3>
 
           <p className="text-gray-600 mb-6">
             A free website, a reputation engine, a trust ladder:
-            <code class="bg-gray-100 px-2 rounded text-sm">tegami.avapp.in/shop/{shop_id}</code>
+            <code className="bg-gray-100 px-2 rounded text-sm">
+              tegami.avapp.in/shop/[shopId]
+            </code>
           </p>
 
           <p className="text-gray-600 mb-6">
@@ -456,7 +439,7 @@ The Losses</h3>
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody>
               <tr>
                 <td className="py-4 font-semibold">Pickup, per item</td>
                 <td className="py-4 text-gray-600">+3</td>
@@ -518,67 +501,66 @@ The Losses</h3>
                   Their Model
                 </th>
                 <th className="py-4 font-bold text-gray-500 uppercase text-xs tracking-wider text-[#6200EE]">
-                    Tegami Difference
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                <tr>
-                  <td className="py-4 font-semibold">Quick Commerce</td>
-                  <td className="py-4 text-gray-600">
-                    Dark stores, 25–30% commission
-                  </td>
-                  <td className="py-4 text-[#6200EE] font-medium">
-                    Real local stores, pickup, zero commission
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-4 font-semibold">Marketplaces</td>
-                  <td className="py-4 text-gray-600">
-                    15–40% commission, delivery wait
-                  </td>
-                  <td className="py-4 text-[#6200EE] font-medium">
-                    Instant pickup, in-person returns and service
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-4 font-semibold">Google My Business</td>
-                  <td className="py-4 text-gray-600">
-                    Static pin and photos, no stock
-                  </td>
-                  <td className="py-4 text-[#6200EE] font-medium">
-                    Live stock, multi-shop cart, owner replies
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-4 font-semibold">Delivery apps</td>
-                  <td className="py-4 text-gray-600">
-                    Per-order fee, fleet needed
-                  </td>
-                  <td className="py-4 text-[#6200EE] font-medium">
-                    No delivery cost; customer picks up
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-4 font-semibold">Store SaaS</td>
-                  <td className="py-4 text-gray-600">
-                    ₹1,500–5,000 per month, no traffic
-                  </td>
-                  <td className="py-4 text-[#6200EE] font-medium">
-                    Free, with discovery and maps built in
-                  </td>
-                </tr>
-                <tr>
-                  <td className="py-4 font-semibold">WhatsApp Business</td>
-                  <td className="py-4 text-gray-600">
-                    Manual catalog, no search or SEO
-                  </td>
-                  <td className="py-4 text-[#6200EE] font-medium">
-                    Searchable, Google-indexed, analytics
-                  </td>
-                </tr>
-              </tbody>
+                  Tegami Difference
+                </th>
+              </tr>
             </thead>
+            <tbody>
+              <tr>
+                <td className="py-4 font-semibold">Quick Commerce</td>
+                <td className="py-4 text-gray-600">
+                  Dark stores, 25–30% commission
+                </td>
+                <td className="py-4 text-[#6200EE] font-medium">
+                  Real local stores, pickup, zero commission
+                </td>
+              </tr>
+              <tr>
+                <td className="py-4 font-semibold">Marketplaces</td>
+                <td className="py-4 text-gray-600">
+                  15–40% commission, delivery wait
+                </td>
+                <td className="py-4 text-[#6200EE] font-medium">
+                  Instant pickup, in-person returns and service
+                </td>
+              </tr>
+              <tr>
+                <td className="py-4 font-semibold">Google My Business</td>
+                <td className="py-4 text-gray-600">
+                  Static pin and photos, no stock
+                </td>
+                <td className="py-4 text-[#6200EE] font-medium">
+                  Live stock, multi-shop cart, owner replies
+                </td>
+              </tr>
+              <tr>
+                <td className="py-4 font-semibold">Delivery apps</td>
+                <td className="py-4 text-gray-600">
+                  Per-order fee, fleet needed
+                </td>
+                <td className="py-4 text-[#6200EE] font-medium">
+                  No delivery cost; customer picks up
+                </td>
+              </tr>
+              <tr>
+                <td className="py-4 font-semibold">Store SaaS</td>
+                <td className="py-4 text-gray-600">
+                  ₹1,500–5,000 per month, no traffic
+                </td>
+                <td className="py-4 text-[#6200EE] font-medium">
+                  Free, with discovery and maps built in
+                </td>
+              </tr>
+              <tr>
+                <td className="py-4 font-semibold">WhatsApp Business</td>
+                <td className="py-4 text-gray-600">
+                  Manual catalog, no search or SEO
+                </td>
+                <td className="py-4 text-[#6200EE] font-medium">
+                  Searchable, Google-indexed, analytics
+                </td>
+              </tr>
+            </tbody>
           </table>
         </div>
 
