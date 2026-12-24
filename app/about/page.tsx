@@ -485,7 +485,7 @@ export default function AboutPage() {
             ≈ 180 coins/month, about ₹180 in route savings — all free, no purchase needed.
           </p>
           <p className="text-center text-gray-500">
-            <strong>Platform revenue:</strong> Coin top-ups via UPI. No commission from
+            
             stores. Ever.
           </p>
         </div>
