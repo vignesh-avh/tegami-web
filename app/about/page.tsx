@@ -105,7 +105,7 @@ const team = [
     linkdin: "https://www.linkedin.com/in/mandadi-jayanth-reddy?utm_source=share_via&utm_content=profile&utm_medium=member_android",
   },
   {
-    name: "Abhinav Goud",
+    name: "Macha Abhinav Goud",
     role: "Head of Marketing",
     description:
       "Responsible for social media presence, user acquisition, and leading the overall marketing efforts to connect shops with customers.",
