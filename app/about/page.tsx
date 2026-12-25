@@ -101,6 +101,8 @@ const team = [
     description:
       "Handles ground-level strategy and provides critical insights for app features and development suggestions based on merchant feedback.",
     ig: "m.jayanth.reddy",
+    email: "jayanthreddymandadi12@gmail.com",
+    linkdin: "https://www.linkedin.com/in/mandadi-jayanth-reddy?utm_source=share_via&utm_content=profile&utm_medium=member_android",
   },
   {
     name: "Abhinav Goud",
@@ -108,6 +110,7 @@ const team = [
     description:
       "Responsible for social media presence, user acquisition, and leading the overall marketing efforts to connect shops with customers.",
     ig: "__abhinav_0000",
+    email: "abhinavgoud403@gmail.com",
   },
 ];
 
