@@ -66,6 +66,15 @@ export default function ShopDetailsClient({ initialShop, shopId }: { initialShop
   const zoomStateRef = useRef({ scale: 1, pos: { x: 0, y: 0 } });
   const containerRef = useRef<HTMLDivElement>(null);
   const clampScale = (s: number) => Math.max(1, Math.min(4, s));
+  const pinchStartDist = useRef<number | null>(null);
+  const pinchStartScale = useRef(1);
+
+  const setBannerZoom = (value: number) => {
+    const next = clampScale(value);
+    const ratio = next / zoomScale;
+    setZoomPos(next === 1 ? { x: 0, y: 0 } : { x: zoomPos.x * ratio, y: zoomPos.y * ratio });
+    setZoomScale(next);
+  };
 
   useEffect(() => {
     zoomStateRef.current = { scale: zoomScale, pos: zoomPos };
@@ -510,23 +519,33 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
     <div
       className="fixed inset-0 z-[200] bg-black/95 flex flex-col items-center justify-center touch-none select-none"
       onTouchStart={(e) => {
-        if (e.touches.length === 1) {
-          const x = e.touches[0].clientX;
-          const y = e.touches[0].clientY;
-          if (zoomScale > 1) {
-            panStart.current = { x, y };
-            panStartPos.current = { ...zoomPos };
-          }
+        if (e.touches.length === 2) {
+          pinchStartDist.current = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          pinchStartScale.current = zoomScale;
+          panStart.current = null;
+        } else if (e.touches.length === 1 && zoomScale > 1) {
+          panStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+          panStartPos.current = { ...zoomPos };
         }
       }}
       onTouchMove={(e) => {
-        if (e.touches.length === 1 && panStart.current && zoomScale > 1) {
+        if (e.touches.length === 2 && pinchStartDist.current) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          setBannerZoom(pinchStartScale.current * (dist / pinchStartDist.current));
+        } else if (e.touches.length === 1 && panStart.current && zoomScale > 1) {
           const dx = e.touches[0].clientX - panStart.current.x;
           const dy = e.touches[0].clientY - panStart.current.y;
           setZoomPos({ x: panStartPos.current.x + dx, y: panStartPos.current.y + dy });
         }
       }}
       onTouchEnd={() => {
+        pinchStartDist.current = null;
         panStart.current = null;
       }}
     >
@@ -566,6 +585,7 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
         <img
           src={shop.cover_image_original_url}
           alt={`${shop.name} cover full`}
+          onDoubleClick={() => setBannerZoom(zoomScale > 1 ? 1 : 2.5)}
           className="max-w-full max-h-full object-contain transition-transform duration-100 ease-out"
           style={{ transform: `translate(${zoomPos.x}px, ${zoomPos.y}px) scale(${zoomScale})` }}
           draggable={false}
@@ -573,12 +593,12 @@ const recommendedFiltered = recommendedProducts.filter(r => !popularProducts.som
         />
       </div>
 
-      {/* Zoom hint */}
-      {zoomScale === 1 && (
-        <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/50 text-white text-xs px-3 py-1.5 rounded-full">
-          Scroll to zoom, drag to pan
-        </div>
-      )}
+      {/* Zoom controls */}
+      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-black/60 text-white rounded-full px-3 py-2">
+        <button onClick={() => setBannerZoom(zoomScale - 0.5)} disabled={zoomScale <= 1} className="w-10 h-10 text-2xl disabled:opacity-40" aria-label="Zoom out">−</button>
+        <span className="text-xs w-12 text-center">{Math.round(zoomScale * 100)}%</span>
+        <button onClick={() => setBannerZoom(zoomScale + 0.5)} disabled={zoomScale >= 4} className="w-10 h-10 text-2xl disabled:opacity-40" aria-label="Zoom in">+</button>
+      </div>
     </div>
   )}
 
