@@ -24,22 +24,28 @@ const organizationSchema = {
   "@context": "https://schema.org",
   "@type": "Organization",
   "name": "Tegami",
+  
+  
   "url": "https://tegami.avapp.in",
   "logo": "https://tegami.avapp.in/icon-512.png",
   "description":
     "Local commerce visibility platform connecting neighborhood stores with customers who value their time and community",
   "image": "https://tegami.avapp.in/og-image.png",
-  "contactPoint": {
-    "@type": "ContactPoint",
-    "telephone": "+91-XXXXXXXXXX",
-    "contactType": "customer service",
-    "areaServed": "IN",
-    "availableLanguage": ["en", "hi", "te"],
+  "founder": {
+    "@type": "Person",
+    "name": "Ambati Vignesh",
   },
+  // Add a real phone number, then uncomment. Never publish a placeholder.
+  // "contactPoint": {
+  //   "@type": "ContactPoint",
+  //   "telephone": "+91-XXXXXXXXXX",
+  //   "contactType": "customer service",
+  //   "areaServed": "IN",
+  //   "availableLanguage": ["en", "hi", "te"],
+  // },
   "address": {
     "@type": "PostalAddress",
-    "streetAddress": "Tegami Technologies Pvt Ltd",
-    "addressLocality": "Boduppal",
+    "addressLocality": "Boduppal, Hyderabad",
     "addressRegion": "Telangana",
     "postalCode": "500092",
     "addressCountry": "IN",
@@ -55,8 +61,13 @@ const founderSchema = {
   "@context": "https://schema.org",
   "@type": "Person",
   "name": "Ambati Vignesh",
+  "jobTitle": "Founder & Lead Developer",
+  "worksFor": {
+    "@type": "Organization",
+    "name": "Tegami",
+    "url": "https://tegami.avapp.in",
+  },
   "url": "https://instagram.com/a_vigneshh",
-  "image": "https://instagram.com/a_vigneshh",
   "description":
     "Founder & Lead Developer of Tegami. Responsible for full-stack development of the Tegami mobile app and website. Visionary behind the 'Know before you go' philosophy.",
   "sameAs": ["https://instagram.com/a_vigneshh"],
@@ -66,19 +77,34 @@ const advisorSchema = {
   "@context": "https://schema.org",
   "@type": "Person",
   "name": "M. Jayanth Reddy",
+  "jobTitle": "Chief Advisor & On-field Marketing Lead",
+  "worksFor": {
+    "@type": "Organization",
+    "name": "Tegami",
+    "url": "https://tegami.avapp.in",
+  },
   "url": "https://instagram.com/m.jayanth.reddy",
-  "image": "https://instagram.com/m.jayanth.reddy",
+  "email": "jayanthreddymandadi12@gmail.com",
   "description":
     "Chief Advisor & On-field Marketing Lead for Tegami. Handles ground-level strategy and provides critical insights for app features and product development based on merchant feedback.",
-  "sameAs": ["https://instagram.com/m.jayanth.reddy"],
+  "sameAs": [
+    "https://instagram.com/m.jayanth.reddy",
+    "https://www.linkedin.com/in/mandadi-jayanth-reddy",
+  ],
 };
 
 const headOfMarketingSchema = {
   "@context": "https://schema.org",
   "@type": "Person",
-  "name": "Abhinav Goud",
+  "name": "Macha Abhinav Goud",
+  "jobTitle": "Head of Marketing",
+  "worksFor": {
+    "@type": "Organization",
+    "name": "Tegami",
+    "url": "https://tegami.avapp.in",
+  },
   "url": "https://instagram.com/__abhinav_0000",
-  "image": "https://instagram.com/__abhinav_0000",
+  "email": "abhinavgoud403@gmail.com",
   "description":
     "Head of Marketing at Tegami. Responsible for social media marketing, user acquisition, and leading overall marketing efforts to connect shops with customers.",
   "sameAs": ["https://instagram.com/__abhinav_0000"],
@@ -97,12 +123,12 @@ const team = [
   },
   {
     name: "M. Jayanth Reddy",
-    role: "Chief Advisor & On-field Marketing",
+    role: "Chief Advisor & On-field Marketing Lead",
     description:
       "Handles ground-level strategy and provides critical insights for app features and development suggestions based on merchant feedback.",
     ig: "m.jayanth.reddy",
     email: "jayanthreddymandadi12@gmail.com",
-    linkdin: "https://www.linkedin.com/in/mandadi-jayanth-reddy?utm_source=share_via&utm_content=profile&utm_medium=member_android",
+    linkedin: "https://www.linkedin.com/in/mandadi-jayanth-reddy",
   },
   {
     name: "Macha Abhinav Goud",
@@ -119,24 +145,22 @@ const team = [
 export default function AboutPage() {
   return (
     <main className="min-h-screen bg-[#F5F5F5] pb-20">
-      <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(founderSchema) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(advisorSchema) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(headOfMarketingSchema) }}
-        />
-      </head>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(founderSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(advisorSchema) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(headOfMarketingSchema) }}
+      />
 
       {/* ===== HERO SECTION ===== */}
       <section className="bg-[#6200EE] text-white py-20 px-6">
@@ -160,7 +184,7 @@ export default function AboutPage() {
             Our Story
           </h2>
           <p className="text-gray-600 text-sm mb-8">
-            <strong>45 minutes. 3 shops. One USB-C hub.</strong>
+            <strong>An example: 45 minutes. 3 shops. One USB-C hub.</strong>
           </p>
           <div className="grid md:grid-cols-2 gap-6 text-gray-700 leading-relaxed">
             <div>
@@ -168,20 +192,20 @@ export default function AboutPage() {
                 The Scenario
               </h3>
               <ol className="list-decimal list-inside space-y-2">
-                <li>Google Maps — 12 pins. No stock. No prices.</li>
+                <li>Google Maps: 12 pins. No stock. No prices.</li>
                 <li>
-                  Calls 3 shops — 2 don't answer. 1 says "maybe, come check."
+                  Calls 3 shops: 2 don't answer. 1 says "maybe, come check."
                 </li>
                 <li>
-                  Drives 25 minutes — They have a 60W hub. He needed 100W.
+                  Drives 25 minutes: the shop has a 60W hub, but the customer needs 100W.
                 </li>
-                <li>Third shop has it — ₹1,200, after 45 minutes.</li>
+                <li>The third shop has it for ₹1,200, after 45 minutes.</li>
                 <li>
-                  Amazon — Same hub: ₹950, delivered tomorrow.
+                  Amazon: the same hub for ₹950, delivered tomorrow.
                 </li>
               </ol>
               <p className="text-red-600 font-medium mt-4">
-                "Next time this person opens online platforms. The local store never gets a second chance."
+                "Next time, this person opens an online app. The local store never gets a second chance."
               </p>
             </div>
             <div>
@@ -189,9 +213,9 @@ export default function AboutPage() {
                 The Losses
               </h3>
               <ul className="list-disc list-inside space-y-2">
-                <li><strong>30–90 min lost per failed trip</strong></li>
-                <li><strong>₹50–150 fuel wasted per drive</strong></li>
-                <li><strong>0 second chances for the store</strong></li>
+                <li><strong>Time lost on every failed trip</strong></li>
+                <li><strong>Fuel wasted on the drive</strong></li>
+                <li><strong>The store may not get a second chance</strong></li>
               </ul>
             </div>
           </div>
@@ -211,14 +235,34 @@ export default function AboutPage() {
                 <h4 className="text-xl font-bold text-[#121212]">{member.name}</h4>
                 <p className="text-[#6200EE] font-medium text-sm mb-3 uppercase tracking-wider">{member.role}</p>
                 <p className="text-gray-600 text-sm mb-4 leading-relaxed">{member.description}</p>
-                <a
-                  href={`https://instagram.com/${member.ig}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center text-sm font-semibold text-[#6200EE] hover:underline"
-                >
-                  @{member.ig}
-                </a>
+                <div className="flex flex-col items-center gap-2">
+                  <a
+                    href={`https://instagram.com/${member.ig}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center text-sm font-semibold text-[#6200EE] hover:underline"
+                  >
+                    @{member.ig}
+                  </a>
+                  {member.email && (
+                    <a
+                      href={`mailto:${member.email}`}
+                      className="text-sm text-[#6200EE] hover:underline break-all"
+                    >
+                      {member.email}
+                    </a>
+                  )}
+                  {member.linkedin && (
+                    <a
+                      href={member.linkedin}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-sm font-semibold text-[#6200EE] hover:underline"
+                    >
+                      LinkedIn
+                    </a>
+                  )}
+                </div>
               </div>
             ))}
           </div>
@@ -236,15 +280,15 @@ export default function AboutPage() {
                 The Customer Loses
               </h3>
               <ul className="space-y-3">
-                <li><strong>Time:</strong> 30–90 minutes per failed trip</li>
+                <li><strong>Time:</strong> Lost on trips that end empty-handed</li>
                 <li>
-                  <strong>Money:</strong> Pays more locally; cannot compare prices
+                  <strong>Money:</strong> Hard to compare local prices
                 </li>
                 <li><strong>Trust:</strong> "Local stores never have what I need."</li>
                 <li><strong>Convenience:</strong> No cart, no route, no reviews</li>
               </ul>
               <p className="italic font-medium text-gray-500">
-                "Local stores never have what I need." — This is the trust we want
+                "Local stores never have what I need." This is the trust we want
                 to rebuild.
               </p>
             </div>
@@ -254,13 +298,13 @@ export default function AboutPage() {
                 The Store Owner Loses
               </h3>
               <ul className="space-y-3">
-                <li><strong>Intent:</strong> High-intent searchers go elsewhere</li>
-                <li><strong>Basket:</strong> In-store shoppers add 2–3x more items</li>
+                <li><strong>Intent:</strong> Ready-to-buy searchers may go elsewhere</li>
+                <li><strong>Basket:</strong> Misses the extra items shoppers pick up in store</li>
                 <li><strong>Reputation:</strong> No reviews, no trust signal</li>
                 <li><strong>Data:</strong> Zero insight into what people want</li>
               </ul>
               <p className="italic font-medium text-gray-500">
-                Stores are not losing to better stores. They are losing to visibility.
+                Stores are not losing to better stores. They are losing on visibility.
               </p>
             </div>
           </div>
@@ -272,10 +316,10 @@ export default function AboutPage() {
             The Idea
           </h2>
           <p className="text-gray-600 mb-6">
-            <strong>deteg</strong> — Latin root: to uncover
-            <strong>+</strong>
-            <strong>gami</strong> — Sanskrit: going
-            <strong>=</strong>
+            <strong>detegere</strong> (Latin: to uncover){" "}
+            <strong>+</strong>{" "}
+            <strong>gami</strong> (Sanskrit: going){" "}
+            <strong>=</strong>{" "}
             <strong>Tegami</strong>
           </p>
           <p className="text-gray-600 mb-6">
@@ -286,9 +330,9 @@ export default function AboutPage() {
           <div className="grid md:grid-cols-2 gap-6 text-gray-700 leading-relaxed">
             <div>
               <h3 className="text-xl font-semibold text-[#6200EE] mb-3">
-                1. Real-time stock and prices
+                1. Stock and prices
               </h3>
-              <p>See what is on the shelf before you leave home.</p>
+              <p>Check what shops have listed before you leave home.</p>
             </div>
             <div>
               <h3 className="text-xl font-semibold text-[#6200EE] mb-3">
@@ -300,7 +344,7 @@ export default function AboutPage() {
               <h3 className="text-xl font-semibold text-[#6200EE] mb-3">
                 3. Coin loyalty
               </h3>
-              <p>Every pickup earns coins that pay for routes.</p>
+              <p>Every pickup earns coins that can be used for routes.</p>
             </div>
             <div>
               <h3 className="text-xl font-semibold text-[#6200EE] mb-3">
@@ -348,8 +392,7 @@ export default function AboutPage() {
           </ol>
 
           <p className="mt-6 text-green-600 font-medium">
-            Result: three shops in one navigation session, about 40% less travel time,
-            and no wasted trips.
+            Result: three shops in one navigation session, designed to cut travel time and wasted trips.
           </p>
         </div>
 
@@ -362,10 +405,10 @@ export default function AboutPage() {
           <div className="grid md:grid-cols-2 gap-6 mb-8">
             <div>
               <h3 className="text-xl font-semibold text-[#6200EE] mb-3">
-                Live in 2 minutes
+                Quick setup
               </h3>
               <p className="text-gray-600">
-                Onboard in 2 minutes — Name, mobile, type, tap "Use Current Location".
+                Onboard with your name, mobile, shop type, then tap "Use Current Location".
                 No technical skill required.
               </p>
             </div>
@@ -384,7 +427,7 @@ export default function AboutPage() {
               30-day performance
             </h3>
             <p className="text-gray-600">
-              Sales and views over time, plus today's views, no-stock and promotions.
+              Sales and views over time, plus today's views, out-of-stock items and promotions.
             </p>
           </div>
 
@@ -406,7 +449,7 @@ export default function AboutPage() {
           </h2>
 
           <p className="text-gray-600 mb-6">
-            30 seconds per product, by camera or by voice.
+            Manage products by camera or by voice.
           </p>
 
           <h3 className="text-xl font-semibold text-[#6200EE] mb-4">
@@ -428,9 +471,9 @@ export default function AboutPage() {
         </div>
 
         {/* ===== LOYALTY LOOP ===== */}
-        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100">
+        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100 overflow-x-auto">
           <h2 className="text-3xl font-bold text-[#121212] mb-6">
-            A Coin Economy That Pays Customers to Keep Coming Back
+            Coin Rewards That Bring Customers Back
           </h2>
 
           <table className="w-full text-left border-collapse mb-6">
@@ -443,7 +486,7 @@ export default function AboutPage() {
                   Coins
                 </th>
                 <th className="py-4 font-bold text-gray-500 uppercase text-xs tracking-wider">
-                  Who pays
+                  From / used by
                 </th>
               </tr>
             </thead>
@@ -455,17 +498,17 @@ export default function AboutPage() {
               </tr>
               <tr>
                 <td className="py-4 font-semibold">Route refund</td>
-                <td className="py-4 text-gray-600">reserved – actual</td>
+                <td className="py-4 text-gray-600">Reserved – actual</td>
                 <td className="py-4 text-gray-600">Platform</td>
               </tr>
               <tr>
-                <td className="py-4 font-semibold">Referral applied</td>
-                <td className="py-4 text-gray-600">+1,000</td>
-                <td className="py-4 text-gray-600">Platform</td>
-              </tr>
-              <tr>
-                <td className="py-4 font-semibold">Referral skipped</td>
+                <td className="py-4 font-semibold">Signup bonus</td>
                 <td className="py-4 text-gray-600">+800</td>
+                <td className="py-4 text-gray-600">Platform</td>
+              </tr>
+              <tr>
+                <td className="py-4 font-semibold">Signup with a referral code</td>
+                <td className="py-4 text-gray-600">+200 extra</td>
                 <td className="py-4 text-gray-600">Platform</td>
               </tr>
               <tr>
@@ -473,28 +516,21 @@ export default function AboutPage() {
                 <td className="py-4 text-gray-600">10 coins / km</td>
                 <td className="py-4 text-gray-600">Customer</td>
               </tr>
-              <tr>
-                <td className="py-4 font-semibold">
-                  Coins on signup
-                </td>
-                <td className="py-4 text-gray-600">Free</td>
-                <td className="py-4 text-gray-600">Given at registration</td>
-              </tr>
             </tbody>
           </table>
 
           <p className="text-center text-gray-500">
             <strong>Typical customer:</strong> 15 items/week × 3 coins ≈ 45 coins/week
-            ≈ 180 coins/month, about ₹180 in route savings — all free, no purchase needed.
+            ≈ 180 coins/month, enough for about 18 km of route fees. Coins are reward
+            points only. They are not money and have no cash value.
           </p>
           <p className="text-center text-gray-500">
-            
-            stores. Ever.
+            Zero commission. Free for stores.
           </p>
         </div>
 
         {/* ===== WHY TEGAMI ===== */}
-        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl border border-gray-100 overflow-hidden">
+        <div className="bg-white rounded-3xl p-8 md:p-12 shadow-xl mb-12 border border-gray-100 overflow-x-auto">
           <h2 className="text-3xl font-bold text-[#121212] mb-8">
             Why Tegami
           </h2>
@@ -508,7 +544,7 @@ export default function AboutPage() {
                 <th className="py-4 font-bold text-gray-500 uppercase text-xs tracking-wider">
                   Their Model
                 </th>
-                <th className="py-4 font-bold text-gray-500 uppercase text-xs tracking-wider text-[#6200EE]">
+                <th className="py-4 font-bold uppercase text-xs tracking-wider text-[#6200EE]">
                   Tegami Difference
                 </th>
               </tr>
@@ -517,7 +553,7 @@ export default function AboutPage() {
               <tr>
                 <td className="py-4 font-semibold">Quick Commerce</td>
                 <td className="py-4 text-gray-600">
-                  Dark stores, 25–30% commission
+                  Dark stores and delivery
                 </td>
                 <td className="py-4 text-[#6200EE] font-medium">
                   Real local stores, pickup, zero commission
@@ -526,19 +562,19 @@ export default function AboutPage() {
               <tr>
                 <td className="py-4 font-semibold">Marketplaces</td>
                 <td className="py-4 text-gray-600">
-                  15–40% commission, delivery wait
+                  Seller commissions, delivery wait
                 </td>
                 <td className="py-4 text-[#6200EE] font-medium">
-                  Instant pickup, in-person returns and service
+                  Local pickup, in-person returns and service
                 </td>
               </tr>
               <tr>
-                <td className="py-4 font-semibold">Google My Business</td>
+                <td className="py-4 font-semibold">Google Business Profile</td>
                 <td className="py-4 text-gray-600">
-                  Static pin and photos, no stock
+                  Pin, photos and reviews; no live stock
                 </td>
                 <td className="py-4 text-[#6200EE] font-medium">
-                  Live stock, multi-shop cart, owner replies
+                  Live stock, multi-shop cart and routing
                 </td>
               </tr>
               <tr>
@@ -553,7 +589,7 @@ export default function AboutPage() {
               <tr>
                 <td className="py-4 font-semibold">Store SaaS</td>
                 <td className="py-4 text-gray-600">
-                  ₹1,500–5,000 per month, no traffic
+                  Paid plans, limited customer discovery
                 </td>
                 <td className="py-4 text-[#6200EE] font-medium">
                   Free, with discovery and maps built in
@@ -579,13 +615,13 @@ export default function AboutPage() {
           </h2>
 
           <p className="text-gray-600 mb-6">
-            we may start and provide delivery only after we create some density or cover
-            one area completely so that there is some density of shops and users and from
-            there we will cover everything
+            We are pickup only. We may consider delivery after we fully cover one area
+            and have a strong density of shops and users there, and then expand from
+            that base.
           </p>
           <p className="text-gray-600 mb-6">
-            will visit each store to verify and take reviews from owners and take
-            suggestions
+            We plan to visit each store to verify it, collect the owner's feedback and
+            take their suggestions.
           </p>
         </div>
 
