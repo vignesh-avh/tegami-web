@@ -11,7 +11,7 @@ const BOX_W = 0.94;   // width as a share of the camera area
 const BOX_H = 0.78;   // height as a share of the camera area
 const BOX_CY = 0.55;  // vertical centre (a little low, so the status pill never covers the box)
 
-const SHARPNESS_THRESHOLD = 12;  // only clearly blurry pictures fail (raise to 20 if blurry ones turn green)
+const SHARPNESS_THRESHOLD = 20;  // raised from 12 to properly reject blurry images before backend check (was causing good images to fail downstream)
 const DARK_LEVEL = 22;           // average brightness below this = too dark
 const MOTION_LIMIT = 14;         // frame-to-frame change above this = camera is moving
 const REQUIRED_GOOD_FRAMES = 4;  // ~1 second of everything being right (Auto mode only)
@@ -395,6 +395,11 @@ function GalleryRow({
           loading={p.isProcessing}
           onClick={() => p.bgRemovedUrl && onSide("BackgroundRemoved")}
         />
+        {p.bgRemovedUrl && p.bgRemovedUrl !== p.localUrl && (
+          <span className="text-xs text-purple-600">
+            Clean background available
+          </span>
+        )}
       </div>
 
       <div className="mt-3 flex items-center gap-2">
@@ -426,6 +431,11 @@ function GalleryRow({
       {showError && (
         <p className="mt-1 text-xs font-bold text-red-500">
           {cropRequired && p.predictedName.trim() && price > 0 ? "Crop the photo, or choose the clean background" : "Missing information. Tap Edit."}
+        </p>
+      )}
+      {p.bgRemovedUrl && !p.isProcessing && (
+        <p className="mt-1 text-xs text-purple-600">
+          Clean background photo available
         </p>
       )}
 
