@@ -16,26 +16,28 @@ export async function generateMetadata({ params, searchParams }: {
 
   if (!shop) return { title: "Shop Not Found" };
 
-  // Find the product if it's being highlighted
+  // Find the product if it's being highlighted via ?highlight=
   const productId = awaitedSearchParams.highlight;
   const product = productId ? shop.products.find((p: Product) => (p as any).id === productId || (p as any)._id === productId) : null;
 
-  const shopUrl = `https://tegami.avapp.in/shop/${awaitedParams.shopId}${productId ? `?highlight=${productId}` : ''}`;
+  // Canonical URL should be WITHOUT the highlight parameter to avoid duplicate content issues
+  // Google will see /shop/{id} with or without ?highlight as the same canonical URL
+  const canonicalUrl = `https://tegami.avapp.in/shop/${awaitedParams.shopId}`;
 
   return {
     title: product ? `${product.name} | ${shop.name} | Tegami` : `${shop.name} | Local Store on Tegami`,
     description: product ? `Buy ${product.name} for ₹${product.price} at ${shop.name} on Tegami. Visit store for in-store pickup.` : (shop.description || `Explore local products, deals, and offers at ${shop.name} in your neighborhood on Tegami. In-store pickup only.`),
     alternates: {
-      canonical: shopUrl,
+      canonical: canonicalUrl,
     },
     robots: {
-      index: shop.products && shop.products.length > 0,
+      index: true,
       follow: true,
     },
     openGraph: {
       title: product ? `${product.name} | ${shop.name}` : shop.name,
       description: product ? `Available at ${shop.name}: ₹${product.price} - In-store pickup` : (shop.description || `Discover products at ${shop.name} on Tegami`),
-      url: shopUrl,
+      url: canonicalUrl,
       siteName: 'Tegami',
       images: product ? [{ url: product.imageUrl, width: 800, height: 800 }] : [
         {

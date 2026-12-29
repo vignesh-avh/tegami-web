@@ -47,11 +47,35 @@ export default function robots(): MetadataRoute.Robots {
           "/static/",
         ],
       },
+      // Allow AI crawlers to access llms.txt
+      {
+        userAgent: "GPTBot",
+        allow: "/llms.txt",
+        disallow: "/",
+      },
+      {
+        userAgent: "Claude",
+        allow: "/llms.txt",
+        disallow: "/",
+      },
+      {
+        userAgent: "PerplexityBot",
+        allow: "/llms.txt",
+        disallow: "/",
+      },
+      {
+        userAgent: "Pioneer",
+        allow: "/llms.txt",
+        disallow: "/",
+      },
+      {
+        userAgent: "YouBot",
+        allow: "/llms.txt",
+        disallow: "/",
+      },
     ],
-    // Point ONLY to the frontend sitemap index (same domain).
-    // Cross-domain sitemaps (pointing to api.avapp.in) cause "Couldn't fetch" errors.
     sitemap: [
-      `${baseUrl}/sitemap-index.xml`,
+      `${baseUrl}/sitemap.xml`,
     ],
     host: baseUrl,
   };

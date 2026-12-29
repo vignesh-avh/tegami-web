@@ -8,17 +8,17 @@ export const fetchCache = 'force-cache';
  * Main Sitemap Index for tegami.avapp.in
  * This file points ONLY to sitemaps on the same domain.
  * Pointing to api.avapp.in directly often causes "Couldn't fetch" errors in GSC.
+ *
+ * Google expects sitemap.xml to be the main sitemap with all URLs.
  */
 export async function GET() {
   const baseUrl = "https://tegami.avapp.in";
   const lastMod = new Date().toISOString();
 
-  // Point to LOCAL sitemap routes (which then proxy to the backend)
-  // This satisfies Google's requirement that sitemaps be on the same domain.
+  // Main sitemap contains static routes + dynamic routes from backend API
+  // We use ONE sitemap.xml that includes everything
   const sitemaps = [
-    { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },           // Static pages (home, welcome, about, contact, etc.)
-    { url: `${baseUrl}/sitemap-products.xml`, lastmod: lastMod },  // Product proxy
-    { url: `${baseUrl}/sitemap-shops.xml`, lastmod: lastMod },     // Shop proxy
+    { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>

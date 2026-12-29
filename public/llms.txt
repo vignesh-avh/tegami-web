@@ -1,0 +1,211 @@
+# Tegami - Local Commerce Visibility Platform
+# https://tegami.avapp.in
+# Last updated: December 2026
+
+## What is Tegami?
+
+Tegami (meaning "letter" in Japanese) is a hyperlocal shopping platform that connects users with verified neighborhood shops. Users discover nearby stores, browse local products, compare prices, and collect items for in-store pickup - eliminating delivery wait times and supporting local businesses.
+
+## Why We Made This
+
+The problem we identified:
+- **Time wasted**: Users spend 45+ minutes visiting multiple shops only to find items out of stock
+- **No price comparison**: Hard to compare local prices before leaving home
+- **Lost sales**: Stores lose customers because they lack online visibility and inventory information
+- **No unified experience**: Multiple apps and manual processes needed
+
+## What It Is Used For
+
+1. **For Customers**: Find local shops with real-time stock and prices, compare offerings, create multi-shop carts with optimized routes, and complete pickup with earned rewards
+2. **For Shop Owners**: Get discovered by local customers, manage inventory easily, receive real customer insights, and respond to reviews - all for free
+
+## Founder
+
+**Ambati Vignesh** - Founder & Lead Developer
+
+Vision: "Know before you go." - The local commerce visibility platform
+
+## Chief Advisor
+
+**M. Jayanth Reddy** - Chief Advisor & On-field Marketing Lead
+
+Handles ground-level strategy and provides critical insights for app features based on merchant feedback.
+
+## Head of Marketing
+
+**Macha Abhinav Goud** - Head of Marketing
+
+Responsible for social media presence, user acquisition, and leading overall marketing efforts.
+
+## Platform Name Meaning
+
+**detegere** (Latin: to uncover) + **gami** (Sanskrit: going) = **Tegami**
+
+## Our Story
+
+A typical failed shopping trip: 45 minutes, 3 shops visited, still no item found. The same item available on Amazon with delivery. This is the problem we solve.
+
+## The Problem For Customers
+- **Time**: Lost on trips that end empty-handed
+- **Money**: Hard to compare local prices
+- **Trust**: "Local stores never have what I need"
+- **Convenience**: No cart, no route, no reviews
+
+## The Problem For Store Owners
+- **Intent**: Ready-to-buy searchers may go elsewhere
+- **Basket**: Misses extra items shoppers pick up in store
+- **Reputation**: No reviews, no trust signal
+- **Data**: Zero insight into what people want
+
+## What We Offer
+
+### For Customers
+5 steps, one session:
+1. **Search**: "Mechanical keyboard" → 3 shops within 4km with stock, price, rating
+2. **Compare**: Shop pages with reviews, owner responses, sale badges
+3. **Add & Reserve**: Add from several shops, one cart, coins reserved
+4. **Navigate**: Optimized hop order, live route, picture-in-picture map
+5. **Pickup & Earn**: Arrive, confirm, get +3 coins per item and route refund
+
+### For Store Owners
+- **Quick Setup**: Onboard with name, mobile, shop type in minutes
+- **Live Customer Map**: See "1 customer on the way" with ETA
+- **30-day Performance**: Sales, views, out-of-stock alerts, promotions
+- **Verified Status & QR**: Trust status, share shop with QR codes
+
+### Inventory Management
+- Manage by camera or voice (Hindi, Telugu, English)
+- AI-assisted product addition: photograph → predict name/category/unit/price
+- Tabs: In Stock · Promotion · No Stock
+
+## Targeted Users
+
+### Customers
+- Urban millennials and Gen Z (18-35 years)
+- Time-conscious shoppers who want convenience
+- Community-minded buyers who support local businesses
+- Anyone who wants to verify stock/prices before visiting stores
+
+### Store Owners
+- Local grocery stores, kirana stores
+- Pharmacies and medical stores
+- Electronics and mobile shops
+- Stationery and school supply stores
+- Fresh produce vendors
+- Bakeries and dairy shops
+- Any local shop wanting online visibility
+
+## Why It's FREE for Everyone
+
+### Zero Commission - No Hidden Costs
+- **Customers**: No delivery fees, no service charges
+- **Store Owners**: No monthly subscription, no per-sale commission
+- **Platform Revenue**: Coin system funds infrastructure, not store fees
+
+### Coin Rewards System (Not Money)
+- **+3 coins** per item pickup (customers earn)
+- **Route refund** (unused coins returned)
+- **Signup bonus**: +800 coins
+- **Referral bonus**: +200 coins
+- **Cost**: 10 coins per km of travel
+
+Coins are reward points only. They are not money and have no cash value.
+
+## How We Grow
+
+1. **Pickup Only** (currently)
+   - May consider delivery after full coverage of one area
+   - Strong density of shops and users required first
+
+2. **Physical Visits**
+   - Visit each store to verify
+   - Collect owner feedback
+   - Implement suggestions
+
+## Platform Comparison
+
+| Alternative | Their Model | Tegami Difference |
+|--------------|-------------|-------------------|
+| Quick Commerce | Dark stores, delivery | Real stores, pickup, zero commission |
+| Marketplaces | Seller commissions, delivery wait | Local pickup, in-person service |
+| Google Business Profile | Photos/reviews, no live stock | Live stock, multi-shop cart/routing |
+| Delivery Apps | Per-order fee, fleet needed | No delivery cost, customer picks up |
+| Store SaaS | Paid plans, limited discovery | Free, discovery and maps built-in |
+| WhatsApp Business | Manual catalog, no search | Searchable, Google-indexed, analytics |
+
+## Key Pages
+
+- **Homepage**: https://tegami.avapp.in/
+- **Shop Search**: https://tegami.avapp.in/shops
+- **Categories**: https://tegami.avapp.in/categories
+- **Deals**: https://tegami.avapp.in/deals
+- **Trending**: https://tegami.avapp.in/trending
+- **Best Price**: https://tegami.avapp.in/best-price
+- **About**: https://tegami.avapp.in/about
+- **Contact**: https://tegami.avapp.in/contact
+
+## Product Categories
+
+| Category | Search Terms |
+|----------|-------------|
+| Grocery & Supermarket | rice, dal, cooking oil, spices, snacks, beverages |
+| Fresh Produce & Fruits | tomatoes, onions, bananas, apples, leafy greens, herbs |
+| Dairy & Bakery | milk, curd, paneer, bread, butter, cheese, cakes |
+| Meat, Fish & Eggs | chicken, mutton, fish, prawns, eggs, seafood |
+| Pharmacy & Wellness | paracetamol, vitamins, shampoo, soaps, skincare |
+| Electronics & Mobile | phone case, charger, earphones, power bank |
+| Stationery | notebooks, pens, pencils, school supplies |
+| Home & Kitchen | pressure cooker, utensils, cleaning products |
+| Personal Care & Beauty | shampoo, face cream, toothpaste, deodorant |
+| Pet Supplies | dog food, cat food, pet toys, cat litter |
+| Automotive | helmet, bike accessories, engine oil |
+
+## API Documentation (Public Endpoints)
+
+### Get Shop Details
+```
+GET https://api.avapp.in/public/shops/{shopId}
+Response: { shop: { name, description, products, rating, address, ... } }
+```
+
+### Get Product Details
+```
+GET https://api.avapp.in/public/product/{productId}
+Response: { product: { name, price, imageUrl, shop_name, ... } }
+```
+
+### Get All Shop Locations
+```
+GET https://api.avapp.in/all-shop-locations
+Response: { shops: [{ id, name, latitude, longitude, ... }] }
+```
+
+### XML Sitemap
+```
+GET https://api.avapp.in/public/sitemap.xml
+GET https://tegami.avapp.in/sitemap.xml
+```
+
+## Technology Stack
+
+- **Frontend**: Next.js 14 (App Router)
+- **Backend**: FastAPI (Python) with MongoDB
+- **Maps**: MapLibre GL with Ola Maps API
+- **Infrastructure**: AWS S3 for images, MongoDB Atlas
+- **Authentication**: JWT tokens, Firebase Auth
+
+## Target Audience
+
+- **Primary**: Urban millennials and Gen Z (18-35 years), India
+- **Location**: Primarily Hyderabad/Telangana, expanding
+- **Use Case**: Daily essentials, groceries, household items, in-store pickup
+
+## Our Mission
+
+Every store deserves to be found. Every customer deserves to know.
+Tegami connects them.
+
+## Contact
+
+- **Website**: https://tegami.avapp.in
+- **Email**: support@tegami.avapp.in
