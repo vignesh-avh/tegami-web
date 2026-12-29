@@ -18,6 +18,13 @@ if (typeof window !== "undefined") {
   setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 }
 
+const requestCompassPermission = () => {
+  const DOE = (window as any).DeviceOrientationEvent;
+  if (typeof DOE?.requestPermission === "function") {
+    DOE.requestPermission().catch((e: any) => console.warn("Compass permission error", e));
+  }
+};
+
 const C = {
   primary: "#6200EE",
   secondary: "#03DAC5",
@@ -73,6 +80,25 @@ function CartScreenContent() {
 
   const userId = getUserIdFromToken();
   const { initializePushNotifications } = useNotifications();
+
+  // Reopen the map after a page reload
+  useEffect(() => {
+    if (!userId) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("av_nav_session") || "null");
+      if (saved?.userId === userId && saved.mapData) {
+        setMapData(saved.mapData);
+        setIsPipMode(!!saved.isPipMode);
+        setShowMap(true);
+      }
+    } catch (e) {}
+  }, [userId]);
+
+  // Remember the open map (and whether it is minimised)
+  useEffect(() => {
+    if (!userId || !showMap || !mapData) return;
+    sessionStorage.setItem("av_nav_session", JSON.stringify({ userId, mapData, isPipMode }));
+  }, [userId, showMap, mapData, isPipMode]);
 
   useEffect(() => {
     if (!userId) {
@@ -307,40 +333,62 @@ function CartScreenContent() {
   };
 
   const proceedToNavigation = () => {
-    let allStopsData = "";
+    // Combine both cart items and active pickups for the route
+    // Active pickups are what we're currently en route to
+    // Cart items are what we need to pick up (if checkout hasn't happened yet)
+    const allItems = [...cartItems, ...activePickups];
+    const grouped = allItems.reduce((acc, p) => {
+      if (!acc[p.shop_id]) acc[p.shop_id] = { items: [] };
+      acc[p.shop_id].items.push(p);
+      if (p.shop_name) acc[p.shop_id].name = p.shop_name;
+      if (p.shop_lat !== undefined) acc[p.shop_id].lat = p.shop_lat;
+      if (p.shop_lng !== undefined) acc[p.shop_id].lng = p.shop_lng;
+      return acc;
+    }, {} as Record<string, { items: CartItem[], name?: string, lat?: number, lng?: number }>);
+
+    const allShopIds = new Set(Object.keys(grouped));
+
+    if (allShopIds.size === 0) {
+      console.warn("proceedToNavigation: No shops to navigate to");
+      return;
+    }
+
+    // Check if we have optimized route data for our shops
     const optimizedHops = multiShopRoute?.optimizedHops;
-    const activeShopIds = new Set(activePickups.map(p => p.shop_id));
+    const validOptimizedHops = optimizedHops?.filter(h => allShopIds.has(h.shopId)) || [];
 
-    const validOptimizedHops = optimizedHops?.filter(h => activeShopIds.has(h.shopId)) || [];
+    let allStopsData = "";
 
-    if (validOptimizedHops.length === activeShopIds.size && activeShopIds.size > 0) {
+    if (validOptimizedHops.length === allShopIds.size && allShopIds.size > 0 && optimizedHops) {
+      // Use pre-calculated optimized routes from backend
       allStopsData = validOptimizedHops.map(hop => {
         const safeId = hop.shopId.replace(/,/g, "").replace(/\|/g, "").replace(/~/g, "");
-        const safeName = (hop.shopName || "").replace(/,/g, " ").replace(/\|/g, " ").replace(/~/g, " ");
-        const safePolyline = encodeURIComponent(hop.routePolyline || "");
+        const safeName = (hop.shopName || hop.shopId).replace(/,/g, " ").replace(/\|/g, " ").replace(/~/g, " ");
+        const safePolyline = hop.routePolyline ? encodeURIComponent(hop.routePolyline) : "";
         const duration = hop.durationMins || 0;
         const distance = hop.distanceMeters || 0;
         const walkable = hop.isWalkable || false;
         return `${hop.shopLat},${hop.shopLng},${safeName},${safeId},${safePolyline},${duration},${distance},${walkable}`;
       }).join("|");
     } else {
-      const grouped = activePickups.reduce((acc, p) => {
-        if (!acc[p.shop_id]) acc[p.shop_id] = [];
-        acc[p.shop_id].push(p);
-        return acc;
-      }, {} as Record<string, CartItem[]>);
+      // Build route from available shop data
+      allStopsData = Object.entries(grouped).map(([shopId, shopData]) => {
+        const sLat = shopData.lat;
+        const sLng = shopData.lng;
+        const sName = shopData.name || "Shop";
 
-      allStopsData = Object.entries(grouped).map(([shopId, grp]) => {
-        const sLat = grp.find(i => i.shop_lat !== undefined)?.shop_lat;
-        const sLng = grp.find(i => i.shop_lng !== undefined)?.shop_lng;
-        const sName = (grp[0].shop_name || "Shop").replace(/,/g, " ").replace(/\|/g, " ").replace(/~/g, " ");
         const safeShopId = shopId.replace(/,/g, "").replace(/\|/g, "").replace(/~/g, "");
+        const sanitizedName = sName.replace(/,/g, " ").replace(/\|/g, " ").replace(/~/g, " ");
 
         if (sLat !== undefined && sLng !== undefined) {
-          return `${sLat},${sLng},${sName},${safeShopId},,0,0,false`;
+          return `${sLat},${sLng},${sanitizedName},${safeShopId},,0,0,false`;
         }
         return null;
       }).filter(Boolean).join("|");
+
+      if (!allStopsData) {
+        console.warn("proceedToNavigation: Could not construct route data for any shops", grouped);
+      }
     }
 
     setNewlyAddedShopIds(new Set());
@@ -598,6 +646,7 @@ function CartScreenContent() {
                   <div className="p-4 lg:p-6">
                     <button
                       onClick={() => {
+                        requestCompassPermission();
                         const consentGiven = localStorage.getItem("nav_consent_given") === "true";
                         if (consentGiven) {
                           proceedToNavigation();
@@ -1055,6 +1104,7 @@ function CartScreenContent() {
               </button>
               <button
                 onClick={() => {
+                  requestCompassPermission();
                   setShowNavConsentDialog(false);
                   localStorage.setItem("nav_consent_given", "true");
                   if (userId) {
@@ -1076,8 +1126,10 @@ function CartScreenContent() {
           encodedData={mapData}
           isPipMode={isPipMode}
           setIsPipMode={setIsPipMode}
-          onClose={() => setShowMap(false)}
-        />
+          onClose={() => {
+            sessionStorage.removeItem("av_nav_session");
+            setShowMap(false);
+          }}        />
       )}
 
       <BottomNav />
@@ -1121,14 +1173,89 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
   const kalmanFilterRef = useRef<GpsKalmanFilter | null>(null);
   if (!kalmanFilterRef.current) kalmanFilterRef.current = new GpsKalmanFilter();
 
+  // Refs for shop positions (used for auto-recenter and initial fitBounds)
+  const shopPositionsRef = useRef<[number, number][]>([]);
+  const userHasManuallyZoomed = useRef(false);
+  const stopsRef = useRef<NavStop[]>([]);
+  const userPosRef = useRef<{ lat: number, lng: number } | null>(null);
+  const refitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fittedLiveRef = useRef(false);
+  const headingRef = useRef(0);
+  const hasCompassRef = useRef(false);
+  const lastFixRef = useRef(0);
+  const [mapReady, setMapReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [locating, setLocating] = useState(true);
   const [userLoc, setUserLoc] = useState<{ lat: number, lng: number } | null>(null);
-  const [heading, setHeading] = useState(0);
   const [routeSegments, setRouteSegments] = useState<{ label: string, time: string }[]>([]);
   const [showClosePrompt, setShowClosePrompt] = useState(false);
   const [showFinalCancelPrompt, setShowFinalCancelPrompt] = useState(false);
+
+  // Load persisted location from localStorage (survives refreshes)
+  const loadPersistedLocation = () => {
+    try {
+      const stored = localStorage.getItem('av_map_location');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return {
+          lat: parsed.lat,
+          lng: parsed.lng,
+          accuracy: parsed.accuracy || 100,
+          timestamp: parsed.timestamp || Date.now()
+        };
+      }
+    } catch (e) {}
+    return null;
+  };
+
+  const [initialLocation, setInitialLocation] = useState<{ lat: number, lng: number, accuracy: number, timestamp: number } | null>(() => {
+    // Only read the starting value here (no side effects during render)
+    return loadPersistedLocation() || { lat: 17.3850, lng: 78.4867, accuracy: 100, timestamp: Date.now() };
+  });
+
+  // Refresh the starting location after the component has mounted
+  useEffect(() => {
+    if (!navigator.geolocation) {
+      setLocating(false);
+      return;
+    }
+
+    let cancelled = false;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (cancelled) return;
+        const newLoc = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          timestamp: Date.now()
+        };
+        setInitialLocation(newLoc);
+        setLocating(false);
+        localStorage.setItem('av_map_location', JSON.stringify(newLoc));
+      },
+      () => {
+        if (!cancelled) setLocating(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 3000 }
+    );
+    return () => { cancelled = true; };
+  }, []);
+
+  const [firstFixTime, setFirstFixTime] = useState<number>(0);
+  const [bestStartupLoc, setBestStartupLoc] = useState<{ lat: number, lng: number, accuracy: number } | null>(null);
   const userId = getUserIdFromToken();
+
+  // Fallback location getter for when geolocation fails
+  const getFallbackLocation = () => {
+    const stored = loadPersistedLocation();
+    if (stored) {
+      return { lat: stored.lat, lng: stored.lng, timestamp: stored.timestamp };
+    }
+    return { lat: 17.3850, lng: 78.4867, timestamp: Date.now() };  };
+
+  // Track active hop index for route line coloring and camera zoom
+  const [activeHopIndex, setActiveHopIndex] = useState<number>(0);
 
   const stops: NavStop[] = useMemo(() => {
     if (!encodedData) return [];
@@ -1149,8 +1276,66 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
     return parsed;
   }, [encodedData]);
 
+  // Calculate active hop based on distance from user location
   useEffect(() => {
-    const timer = setTimeout(() => { if (mapRef.current) mapRef.current.resize(); }, 300);
+    if (!userLoc || stops.length === 0) return;
+
+    let closestIndex = 0;
+    let minDistance = Infinity;
+
+    for (let i = 0; i < stops.length; i++) {
+      const shop = stops[i];
+      const dist = calculateDistance(userLoc.lat, userLoc.lng, shop.lat, shop.lng) * 1000;
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIndex = i;
+      }
+    }
+
+    setActiveHopIndex(closestIndex);
+  }, [userLoc, stops]);
+
+  stopsRef.current = stops;
+
+  // Fit the user pin and all route shop pins on screen
+  const fitUserAndShops = () => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const points: [number, number][] = stopsRef.current
+      .filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lng))
+      .map(s => [s.lng, s.lat]);
+    if (userPosRef.current) points.push([userPosRef.current.lng, userPosRef.current.lat]);
+    if (points.length === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds(points[0], points[0]);
+    points.forEach(p => bounds.extend(p));
+
+    // Smaller padding for the picture-in-picture window
+    const isSmall = map.getContainer().clientWidth < 200;
+    map.fitBounds(bounds, {
+      padding: isSmall
+        ? { top: 45, bottom: 28, left: 28, right: 28 }
+        : { top: 70, bottom: 40, left: 40, right: 40 },
+      maxZoom: 17,
+      duration: 800
+    });
+  };
+
+  const updateUserPin = () => {
+    const pos = userPosRef.current;
+    const source = mapRef.current?.getSource('user-location') as maplibregl.GeoJSONSource | undefined;
+    if (!pos || !source) return;
+    source.setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [pos.lng, pos.lat] }, properties: { heading: headingRef.current } });
+  };
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (!mapRef.current) return;
+      mapRef.current.resize();
+      userHasManuallyZoomed.current = false;
+      fitUserAndShops();
+    }, 300);
     return () => clearTimeout(timer);
   }, [isPipMode]);
 
@@ -1163,7 +1348,15 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
         const styleUrl = `https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json?api_key=${apiKey}`;
         const res = await fetch(styleUrl);
         const styleJson = await res.json();
-        styleJson.layers = styleJson.layers.filter((l: any) => l.id !== "3d_model_data" && l["source-layer"] !== "3d_model");
+
+        // Filter out problematic layers
+        styleJson.layers = styleJson.layers.filter((l: any) => {
+          // Remove 3D models
+          if (l.id === "3d_model_data" || l["source-layer"] === "3d_model") return false;
+          // Remove POI layer which has null symbol-sort-key issues
+          if (l.id && l.id.includes("poi")) return false;
+          return true;
+        });
 
         mapRef.current = new maplibregl.Map({
           container: mapContainerRef.current!,
@@ -1184,6 +1377,24 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
           console.warn("MapLibre warning (ignoring):", e.error?.message || e);
         });
 
+        // Only user gestures carry originalEvent. Refit 15s after the last one.
+        mapRef.current.on('move', (e: any) => {
+          if (!e.originalEvent) return;
+          userHasManuallyZoomed.current = true;
+          if (refitTimerRef.current) clearTimeout(refitTimerRef.current);
+          refitTimerRef.current = setTimeout(() => {
+            userHasManuallyZoomed.current = false;
+            fitUserAndShops();
+          }, 15000);
+        });
+
+        // Set up missing image resolver to handle any remaining missing images gracefully
+        mapRef.current.on('error', (e: any) => {
+          if (e.type === 'style_image_error') {
+            // Silently handle missing images
+          }
+        });
+
         mapRef.current.on('load', async () => {
           const map = mapRef.current;
           if (!map) return;
@@ -1201,61 +1412,131 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
             if (!map.hasImage('user-arrow')) {
               const img = new Image(40, 40); img.src = 'data:image/svg+xml;base64,' + btoa(arrowSvg); await new Promise(r => img.onload = r); map.addImage('user-arrow', img);
             }
+
+            setMapReady(true);
+
+            // Only set loading to false when we have a location OR when the map is ready to draw            // The drawMap effect will handle the actual drawing
           } catch (e) {
             console.warn("Map image loading error", e);
           }
-
-          setLoading(false);
         });
       } catch (e) { setLoading(false); }
     };
     initMap();
-    return () => mapRef.current?.remove();
-  }, []);
+    return () => {
+      if (refitTimerRef.current) clearTimeout(refitTimerRef.current);
+      mapRef.current?.remove();
+    };  }, []);
 
   useEffect(() => {
     if (!userId) return;
-    let watchId: number;
+    let watchId: number | undefined;
     if (navigator.geolocation) {
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
           const { latitude, longitude, accuracy, speed, heading: gpsHeading } = pos.coords;
-          if (accuracy > 150) return;
-          if (gpsHeading !== null) setHeading(gpsHeading);
-
           const now = Date.now();
-          const smoothed = kalmanFilterRef.current!.filter(latitude, longitude, accuracy, now, speed || 0);
+          const isFirstFix = lastFixRef.current === 0;
+          // Skip a weak reading only if a better one arrived in the last 10s
+          if (accuracy > 80 && !isFirstFix && now - lastFixRef.current < 10000) return;          // GPS heading is only a backup for devices without a compass
+          if (!hasCompassRef.current && gpsHeading !== null && Number.isFinite(gpsHeading) && (speed || 0) > 1) {
+            headingRef.current = gpsHeading;
+          }
+          // Show the raw GPS point. Only small shifts on a weak signal are damped (jitter).
+          const prev = userPosRef.current;
+          let smoothed = { lat: latitude, lng: longitude };
+          if (!isFirstFix && prev && accuracy > 20) {
+            const movedMeters = calculateDistance(prev.lat, prev.lng, latitude, longitude) * 1000;
+            if (movedMeters < accuracy / 2) {
+              smoothed = {
+                lat: prev.lat + (latitude - prev.lat) * 0.3,
+                lng: prev.lng + (longitude - prev.lng) * 0.3
+              };
+            }
+          }
+          lastFixRef.current = now;
+          localStorage.setItem('av_map_location', JSON.stringify({ ...smoothed, accuracy, timestamp: now }));
+
           setLocating(false);
           setUserLoc(smoothed);
 
-          if (mapRef.current) {
-            const source = mapRef.current.getSource('user-location') as maplibregl.GeoJSONSource;
-            if (source) {
-              source.setData({ type: 'Feature', geometry: { type: 'Point', coordinates: [smoothed.lng, smoothed.lat] }, properties: { heading } });
-            }
-            if (!hasCentered.current) {
-              hasCentered.current = true;
-              mapRef.current.flyTo({ center: [smoothed.lng, smoothed.lat], zoom: 16, duration: 1500 });
-            } else if (isPipMode) {
-              mapRef.current.easeTo({ center: [smoothed.lng, smoothed.lat], duration: 1000 });
-            }
-          }
+          userPosRef.current = smoothed;
+          updateUserPin();
 
           stops.forEach((shop) => {
-            if (calculateDistance(smoothed.lat, smoothed.lng, shop.lat, shop.lng) * 1000 <= 20) {
-              if (shop.shopId) markGeofencedPickup({ user_id: userId, shop_id: shop.shopId, items_count: 1 });
+            if (accuracy <= 80 && calculateDistance(smoothed.lat, smoothed.lng, shop.lat, shop.lng) * 1000 <= 20) {              if (shop.shopId) markGeofencedPickup({ user_id: userId, shop_id: shop.shopId, items_count: 1 });
             }
           });
         },
-        console.error,
+        // Silently handle geolocation errors since we have fallbacks (initialLocation, first stop location)
+        () => {},
         { enableHighAccuracy: true, maximumAge: 0, timeout: 5000 }
       );
     }
-    return () => navigator.geolocation.clearWatch(watchId);
+    return () => {
+      if (watchId !== undefined) {
+        navigator.geolocation.clearWatch(watchId);
+        }
+    };
   }, [userId, isPipMode, stops]);
 
+  // Every 15s, follow the user's movement (skipped while the user is exploring the map)
   useEffect(() => {
-    if (!mapRef.current || !stops.length) return;
+    const interval = setInterval(() => {
+      if (!userHasManuallyZoomed.current) fitUserAndShops();
+    }, 15000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Rotate the user pin with the device compass
+  useEffect(() => {
+    const onOrientation = (e: any) => {
+      let raw: number | null = null;
+      if (typeof e.webkitCompassHeading === "number") raw = e.webkitCompassHeading; // iOS
+      else if (e.absolute && e.alpha !== null) raw = 360 - e.alpha; // Android
+      if (raw === null) return;
+
+      hasCompassRef.current = true;
+      const next = (raw + (window.screen.orientation?.angle || 0) + 360) % 360;
+      const diff = Math.abs(((next - headingRef.current + 540) % 360) - 180);
+      if (diff < 3) return; // ignore tiny jitter
+
+      headingRef.current = next;
+      updateUserPin();
+    };
+
+    window.addEventListener("deviceorientationabsolute", onOrientation);
+    window.addEventListener("deviceorientation", onOrientation);
+    // After a reload, iPhone needs a tap before the compass can be used again
+    window.addEventListener("click", requestCompassPermission, { once: true });
+    return () => {
+      window.removeEventListener("click", requestCompassPermission);
+      window.removeEventListener("deviceorientationabsolute", onOrientation);
+      window.removeEventListener("deviceorientation", onOrientation);
+    };
+  }, []);
+
+  useEffect(() => {
+    // Need stops AND (userLoc from live tracking OR initialLocation fallback)
+    const hasUserLocation = userLoc !== null || initialLocation !== null;
+
+    if (!mapRef.current) {
+      // Map not initialized yet
+      setLoading(true);
+      return;
+    }
+
+    if (!hasUserLocation) {
+      // Still waiting for initial location
+      return;
+    }
+
+    if (!stops.length) {
+      // No stops to display - this means the navigation data wasn't properly constructed
+      console.warn("MapWidget: No stops to display. encodedData may be empty or invalid.");
+      setLoading(false);
+      return;
+    }
 
     const drawMap = async () => {
       if (isDrawingRef.current) return;
@@ -1264,8 +1545,7 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
       try {
         const map = mapRef.current;
         if (!map || !map.isStyleLoaded()) {
-          isDrawingRef.current = false;
-          return setTimeout(drawMap, 500);
+          return setTimeout(drawMap, 300);
         }
 
         const allShopsRes = await getAllShopLocations();
@@ -1285,60 +1565,277 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
         for (let i = 0; i < stops.length; i++) {
           const shop = stops[i];
           let polyline = shop.routePolyline;
-          const startLat = i === 0 ? (userLoc?.lat || stops[0].lat) : stops[i - 1].lat;
-          const startLng = i === 0 ? (userLoc?.lng || stops[0].lng) : stops[i - 1].lng;
+          const startLat = i === 0 ? (userLoc?.lat || initialLocation?.lat || stops[0].lat) : stops[i - 1].lat;
+          const startLng = i === 0 ? (userLoc?.lng || initialLocation?.lng || stops[0].lng) : stops[i - 1].lng;
 
           if (!polyline) {
             const res = await getNavigationRoute({ user_lat: startLat, user_lng: startLng, shop_id: shop.shopId });
             if (res && res.route_polyline) polyline = res.route_polyline;
           }
 
+          // FIX: Always add a segment, even if we need to fall back to a direct line
+          // Route line colors based on active hop:
+          // - Current hop: bold blue #1A73E8, width 8
+          // - Other hops: light blue #8AB4F8, width 6
+          const isCurrentHop = i === activeHopIndex;
+          const routeColor = isCurrentHop ? "#1A73E8" : "#8AB4F8";
+          const routeWidth = isCurrentHop ? 8 : 6;
+
           if (polyline) {
-            const path = decodePolyline(polyline);
-            segments.push({ path, color: "#1A73E8" });
+            const decoded = decodePolyline(polyline);
+            // Map to [lng, lat] format for MapLibre
+            const path = decoded.map(p => [p.lng, p.lat]);
+            segments.push({ path, color: routeColor, width: routeWidth });
             newRouteSegments.push({ label: `Stop ${i + 1}: ${shop.name}`, time: `${shop.durationMins || 1} min drive` });
+          } else {
+            // Fallback: Draw a direct line from previous stop to this shop
+            // This ensures stops are shown even when route polyline is unavailable
+            const prevLat = i === 0 ? (userLoc?.lat || initialLocation?.lat || stops[0].lat) : stops[i - 1].lat;
+            const prevLng = i === 0 ? (userLoc?.lng || initialLocation?.lng || stops[0].lng) : stops[i - 1].lng;
+
+            // Calculate distance for time estimate (rough: 40 km/h = 25 mph)
+            const distKm = calculateDistance(prevLat, prevLng, shop.lat, shop.lng);
+            const estMins = Math.round(distKm / 40 * 60) || 1; // minutes
+
+            segments.push({
+              path: [[prevLng as number, prevLat as number], [shop.lng, shop.lat]],
+              color: routeColor,
+              width: routeWidth,
+              isDirect: true
+            });
+            newRouteSegments.push({ label: `Stop ${i + 1}: ${shop.name}`, time: `~${estMins} min` });
           }
         }
 
-        ['route-line', 'shops-blue', 'shops-red', 'user-pin'].forEach(l => { if (map.getLayer(l)) map.removeLayer(l); });
-        ['routes', 'all-shops', 'route-shops', 'user-location'].forEach(s => { if (map.getSource(s)) map.removeSource(s); });
+        if (segments.length === 0) {
+          // If still no segments, create a simple path from start to each stop
+          console.warn("No route segments calculated, creating direct paths for", stops.length, "stops");
 
-        if (segments.length > 0) {
-          map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: segments.map(s => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s.path.map((p: any) => [p.lng, p.lat]) }, properties: { color: s.color, width: 6 } })) as any } });
-          map.addLayer({ id: 'route-line', type: 'line', source: 'routes', paint: { 'line-color': ['get', 'color'], 'line-width': ['get', 'width'] } });
+          for (let i = 0; i < stops.length; i++) {
+            const shop = stops[i];
+            const isCurrentHopLocal = i === activeHopIndex;
+            const routeColorLocal = isCurrentHopLocal ? "#1A73E8" : "#8AB4F8";
+            const routeWidthLocal = isCurrentHopLocal ? 8 : 6;
+            const prevLat = i === 0 ? (userLoc?.lat || initialLocation?.lat || 0) : stops[i - 1].lat;
+            const prevLng = i === 0 ? (userLoc?.lng || initialLocation?.lng || 0) : stops[i - 1].lng;
+
+            const distKm = calculateDistance(prevLat, prevLng, shop.lat, shop.lng);
+            const estMins = Math.round(distKm / 40 * 60) || 1;
+
+            segments.push({
+              path: [[prevLng || 0, prevLat || 0], [shop.lng, shop.lat]],
+              color: routeColorLocal,
+              width: routeWidthLocal
+            });
+            newRouteSegments.push({ label: `Stop ${i + 1}: ${shop.name}`, time: `~${estMins} min` });
+          }
         }
 
-        map.addSource('all-shops', { type: 'geojson', data: { type: 'FeatureCollection', features: bluePins as any } });
-        map.addLayer({ id: 'shops-blue', type: 'symbol', source: 'all-shops', layout: { 'icon-image': 'pin-blue', 'icon-size': 0.8, 'icon-anchor': 'bottom' } });
+        // Remove existing layers and sources before adding new ones
+        const layerIds = ['route-line', 'shops-blue', 'shops-red', 'user-pin'];
+        const sourceIds = ['routes', 'all-shops', 'route-shops', 'user-location'];
 
-        map.addSource('route-shops', { type: 'geojson', data: { type: 'FeatureCollection', features: redPins as any } });
-        map.addLayer({ id: 'shops-red', type: 'symbol', source: 'route-shops', layout: { 'icon-image': 'pin-red', 'icon-size': 0.9, 'icon-anchor': 'bottom' } });
+        layerIds.forEach(l => { if (map.getLayer(l)) map.removeLayer(l); });
+        sourceIds.forEach(s => { if (map.getSource(s)) map.removeSource(s); });
 
-        const pinLng = userLoc?.lng || stops[0].lng; const pinLat = userLoc?.lat || stops[0].lat;
-        map.addSource('user-location', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: [pinLng, pinLat] }, properties: {} } });
-        map.addLayer({ id: 'user-pin', type: 'symbol', source: 'user-location', layout: { 'icon-image': 'user-arrow', 'icon-size': 1, 'icon-rotate': ['coalesce', ['get', 'heading'], 0], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true } });
+        // Always create route source if we have any segments
+        if (segments.length > 0) {
+          const routeFeatures = segments.map(s => ({
+            type: 'Feature' as const,
+            geometry: {
+              type: 'LineString' as const,
+              coordinates: s.path
+            },
+            properties: {
+              'line-color': s.color || "#1A73E8",
+              'line-width': s.width || 6
+            }
+          }));
+
+          map.addSource('routes', {
+            type: 'geojson',
+            data: {
+              type: 'FeatureCollection',
+              features: routeFeatures
+            }
+          });
+
+          map.addLayer({
+            id: 'route-line',
+            type: 'line',
+            source: 'routes',
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': ['get', 'line-color'],
+              'line-width': ['get', 'line-width'],
+              'line-opacity': 1
+            }
+          });
+        }
+
+        // Add shop markers with appropriate sizes
+        if (bluePins.length > 0) {
+          map.addSource('all-shops', { type: 'geojson', data: { type: 'FeatureCollection', features: bluePins as any } });
+          map.addLayer({
+            id: 'shops-blue',
+            type: 'symbol',
+            source: 'all-shops',
+            layout: {
+              'icon-image': 'pin-blue',
+              'icon-size': 0.8,
+              'icon-anchor': 'bottom',
+              'icon-allow-overlap': true
+            }
+          });
+        }
+
+        if (redPins.length > 0) {
+          map.addSource('route-shops', { type: 'geojson', data: { type: 'FeatureCollection', features: redPins as any } });
+          map.addLayer({
+            id: 'shops-red',
+            type: 'symbol',
+            source: 'route-shops',
+            layout: {
+              'icon-image': 'pin-red',
+              'icon-size': 0.9,
+              'icon-anchor': 'bottom',
+              'icon-allow-overlap': true
+            }
+          });
+        }
+
+        // Store shop positions for auto-recenter functionality
+        const allShopPositions: [number, number][] = [
+          ...bluePins.map((p: any) => [p.geometry.coordinates[0], p.geometry.coordinates[1]] as [number, number]),
+          ...redPins.map((p: any) => [p.geometry.coordinates[0], p.geometry.coordinates[1]] as [number, number])
+        ];
+        shopPositionsRef.current = allShopPositions;
+
+        // Use userLoc if available (live tracking), otherwise use initialLocation, otherwise use first stop
+        // Prefer the newest live fix: userLoc can be old after the awaits above
+        const latest = lastFixRef.current ? userPosRef.current : null;
+        const pinLng = latest?.lng || userLoc?.lng || initialLocation?.lng || stops[0].lng;
+        const pinLat = latest?.lat || userLoc?.lat || initialLocation?.lat || stops[0].lat;
+
+        // Add user location source and pin layer
+        map.addSource('user-location', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: [pinLng, pinLat] }, properties: { heading: headingRef.current } } });        map.addLayer({
+          id: 'user-pin',
+          type: 'symbol',
+          source: 'user-location',
+          layout: {
+            'icon-image': 'user-arrow',
+            'icon-size': 1.3,
+            'icon-rotate': ['coalesce', ['get', 'heading'], 0],
+            'icon-rotation-alignment': 'map',
+            'icon-allow-overlap': true
+          }
+        });
+
+        // Fit once on first draw, and once more when the first live GPS fix arrives.
+        // Later redraws must not override the user's manual zoom.
+        userPosRef.current = { lat: pinLat, lng: pinLng };
+        if (!hasCentered.current || (userLoc && !fittedLiveRef.current)) {
+          if (!userHasManuallyZoomed.current) fitUserAndShops();
+          hasCentered.current = true;
+          if (userLoc) fittedLiveRef.current = true;
+        }
 
         setRouteSegments(newRouteSegments);
       } catch (e) {
         console.error("Map Draw Error (caught safely):", e);
+        // If draw fails, try with just the stops as points
+        try {
+          const map = mapRef.current;
+          if (map && map.isStyleLoaded()) {
+            const redPins = stops.map((s) => ({
+              type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: {}
+            }));
+
+            ['shops-blue', 'shops-red', 'user-pin'].forEach(l => { if (map.getLayer(l)) map.removeLayer(l); });
+            ['all-shops', 'route-shops', 'user-location'].forEach(s => { if (map.getSource(s)) map.removeSource(s); });
+
+            map.addSource('route-shops', { type: 'geojson', data: { type: 'FeatureCollection', features: redPins as any } });
+            map.addLayer({
+              id: 'shops-red',
+              type: 'symbol',
+              source: 'route-shops',
+              layout: {
+                'icon-image': 'pin-red',
+                'icon-size': 0.9,
+                'icon-anchor': 'bottom',
+                'icon-allow-overlap': true
+              }
+            });
+
+            // Create route segments from remaining stops
+            const segments: any[] = [];
+            const newRouteSegments: { label: string, time: string }[] = [];
+
+            for (let i = 0; i < stops.length; i++) {
+              const shop = stops[i];
+              const prevLat = i === 0 ? (userLoc?.lat || initialLocation?.lat || shop.lat) : stops[i - 1].lat;
+              const prevLng = i === 0 ? (userLoc?.lng || initialLocation?.lng || shop.lng) : stops[i - 1].lng;
+
+              const distKm = calculateDistance(prevLat, prevLng, shop.lat, shop.lng);
+              const estMins = Math.round(distKm / 40 * 60) || 1;
+
+              segments.push({ path: [[prevLng as number, prevLat as number], [shop.lng, shop.lat]], color: "#1A73E8", width: 6 });
+              newRouteSegments.push({ label: `Stop ${i + 1}: ${shop.name}`, time: `~${estMins} min` });
+            }
+
+            if (segments.length > 0) {
+              map.addSource('routes', {
+                type: 'geojson',
+                data: {
+                  type: 'FeatureCollection',
+                  features: segments.map(s => ({
+                    type: 'Feature',
+                    geometry: { type: 'LineString', coordinates: s.path },
+                    properties: { 'line-color': s.color, 'line-width': s.width }
+                  }))
+                }
+              });
+              map.addLayer({
+                id: 'route-line',
+                type: 'line',
+                source: 'routes',
+                paint: { 'line-color': ['get', 'line-color'], 'line-width': ['get', 'line-width'], 'line-opacity': 0.8 }
+              });
+            }
+
+            setRouteSegments(newRouteSegments);
+          }
+        } catch (e2) {
+          console.error("Map fallback also failed:", e2);
+        }
       } finally {
         isDrawingRef.current = false;
+        // Set loading to false once we have drawn at least once
+        setLoading(false);
       }
     };
     drawMap();
-  }, [stops, userLoc]);
-
+  }, [stops, userLoc, initialLocation, mapReady]);
   return (
     <div className={`bg-white flex flex-col transition-all duration-300 ${isPipMode ? 'fixed bottom-20 right-4 w-[140px] h-[200px] rounded-2xl shadow-2xl border-2 border-gray-200 overflow-hidden z-[999]' : 'fixed inset-0 z-[1000]'}`}>
 
       {!isPipMode && (
-        <div className="bg-avPrimary text-white p-4 flex items-center shadow-md z-10">
-          <button onClick={() => setShowClosePrompt(true)} className="p-2 -ml-2">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        <div className="text-white p-3 flex items-center shadow-lg z-[1001]" style={{ backgroundColor: C.primary }}>
+          <button
+            onClick={() => setShowClosePrompt(true)}
+            className="p-2 -ml-2 rounded-full hover:bg-white/20 transition-colors"
+            aria-label="Back"
+          >
+            <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+            </svg>
           </button>
-          <div className="ml-2">
-            <p className="text-xs text-white/80">Multi-Stop Navigation</p>
-            <h1 className="text-lg font-bold leading-tight">Routing to {stops.length} Shops</h1>
+          <div className="ml-2 flex-1 min-w-0">
+            <p className="text-[10px] uppercase tracking-wider text-white/70 font-bold">Navigation</p>
+            <h1 className="text-base font-extrabold leading-tight truncate">To {stops.length} Shops</h1>
           </div>
         </div>
       )}
@@ -1363,7 +1860,7 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
           </div>
         )}
 
-        {locating && !isPipMode && (
+        {!initialLocation && !isPipMode && !loading && (
           <div className="absolute top-4 left-1/2 -translate-x-1/2 bg-white px-4 py-2 rounded-full shadow-md flex items-center space-x-2">
             <div className="w-4 h-4 border-2 border-avPrimary border-t-transparent rounded-full animate-spin"></div>
             <span className="text-xs font-bold text-black">Acquiring precise location...</span>
@@ -1371,19 +1868,25 @@ function MapWidget({ encodedData, isPipMode, setIsPipMode, onClose }: { encodedD
         )}
       </div>
 
-      {!isPipMode && !loading && (
-        <div className="bg-white p-4 pb-6 rounded-t-3xl shadow-[0_-4px_24px_rgba(0,0,0,0.1)] z-10">
-          <h3 className="text-sm font-bold text-black mb-3">Optimized Route Schedule</h3>
-          <div className="space-y-2 max-h-40 overflow-y-auto no-scrollbar">
-            {routeSegments.map((seg, i) => (
-              <div key={i} className="flex justify-between items-center text-xs">
-                <div className="flex items-center">
-                  <svg className="w-4 h-4 text-avPrimary mr-2" fill="currentColor" viewBox="0 0 20 20"><path d="M13 7H7v6h6V7z" /><path fillRule="evenodd" d="M7 2a1 1 0 012 0v1h2V2a1 1 0 112 0v1h2a2 2 0 012 2v2h1a1 1 0 110 2h-1v2h1a1 1 0 110 2h-1v2a2 2 0 01-2 2h-2v1a1 1 0 11-2 0v-1H9v1a1 1 0 11-2 0v-1H5a2 2 0 01-2-2v-2H2a1 1 0 110-2h1V9H2a1 1 0 010-2h1V5a2 2 0 012-2h2V2zM5 5h10v10H5V5z" clipRule="evenodd" /></svg>
-                  <span className="font-medium text-black truncate max-w-[200px]">{seg.label}</span>
-                </div>
-                <span className="bg-[#03DAC5]/20 text-[#018786] px-2 py-0.5 rounded font-bold">{seg.time}</span>
+      {!isPipMode && (
+        <div className="bg-white p-3 pb-4 rounded-t-2xl shadow-[0_-3px_12px_rgba(0,0,0,0.08)] z-10">
+          <h3 className="text-xs font-bold text-black mb-2 px-1">Route Schedule</h3>
+          <div className="space-y-1 max-h-36 overflow-y-auto no-scrollbar">
+            {routeSegments.length === 0 ? (
+              <div className="text-center py-2 text-gray-500 text-xs">
+                Calculating optimal route...
               </div>
-            ))}
+            ) : (
+              routeSegments.map((seg, i) => (
+                <div key={i} className="flex justify-between items-center text-xs">
+                  <div className="flex items-center">
+                    <svg className="w-3 h-3 text-avPrimary mr-1.5" fill="currentColor" viewBox="0 0 20 20"><path d="M13 7H7v6h6V7z" /><path fillRule="evenodd" d="M7 2a1 1 0 012 0v1h2V2a1 1 0 112 0v1h2a2 2 0 012 2v2h1a1 1 0 110 2h-1v2h1a1 1 0 110 2h-1v2a2 2 0 01-2 2h-2v1a1 1 0 11-2 0v-1H9v1a1 1 0 11-2 0v-1H5a2 2 0 01-2-2v-2H2a1 1 0 110-2h1V9H2a1 1 0 010-2h1V5a2 2 0 012-2h2V2zM5 5h10v10H5V5z" clipRule="evenodd" /></svg>
+                    <span className="font-medium text-black truncate max-w-[180px]">{seg.label}</span>
+                  </div>
+                  <span className="bg-[#03DAC5]/20 text-[#018786] px-1.5 py-0.25 rounded font-bold text-xs">{seg.time}</span>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
