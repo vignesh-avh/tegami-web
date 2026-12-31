@@ -190,7 +190,7 @@ export default async function ProductPage({ params }: { params: Promise<{ produc
       />
       <main className="min-h-screen bg-[#F5F5F5] p-4">
         <Suspense fallback={<div>Loading...</div>}>
-          <ProductDetailsClient product={data.product} />
+          <ProductDetailsClient product={product} />
         </Suspense>
       </main>
     </>

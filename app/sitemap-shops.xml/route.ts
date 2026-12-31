@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 export const dynamic = 'force-dynamic';
+export const revalidate = 3600;
 
 const API_BASE = "https://api.avapp.in";
 

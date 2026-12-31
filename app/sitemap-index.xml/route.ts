@@ -1,22 +1,26 @@
 import { NextResponse } from "next/server";
 
+// Keep dynamic for freshness, but can be cached longer
 export const dynamic = 'force-dynamic';
 export const revalidate = 3600;
-export const fetchCache = 'force-cache';
 
 /**
  * Main Sitemap Index for tegami.avapp.in
- * This file points ONLY to sitemaps on the same domain.
- * Pointing to api.avapp.in directly often causes "Couldn't fetch" errors in GSC.
  *
  * Google expects sitemap.xml to be the main sitemap with all URLs.
+ * We return a single-sitemap index pointing to our main sitemap.xml.
+ *
+ * For large catalogs (>50k products), you could add:
+ * - /sitemap-products-1.xml
+ * - /sitemap-products-2.xml
+ * - /sitemap-shops-1.xml
+ * etc.
  */
 export async function GET() {
   const baseUrl = "https://tegami.avapp.in";
   const lastMod = new Date().toISOString();
 
-  // Main sitemap contains static routes + dynamic routes from backend API
-  // We use ONE sitemap.xml that includes everything
+  // Single main sitemap contains everything (static + dynamic from backend)
   const sitemaps = [
     { url: `${baseUrl}/sitemap.xml`, lastmod: lastMod },
   ];

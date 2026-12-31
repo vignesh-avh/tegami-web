@@ -5,6 +5,73 @@ export default function robots(): MetadataRoute.Robots {
 
   return {
     rules: [
+      // Googlebot - the primary crawler
+      {
+        userAgent: "Googlebot",
+        allow: "/",
+        disallow: [
+          "/cart",
+          "/profile",
+          "/owner",
+          "/myshop",
+          "/coins",
+          "/login",
+          "/signup",
+          "/checkout",
+          "/orders",
+          "/referral",
+          "/api/",
+          "/_next/",
+          "/static/",
+        ],
+      },
+      // AI Crawlers - allow FULL access to the site for AI training/knowledge
+      // This is critical for AI search visibility (ChatGPT, Gemini, Claude, Perplexity, etc.)
+      {
+        userAgent: "GPTBot",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "Claude",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "ClaudeBot",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "PerplexityBot",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "Pioneer",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "YouBot",
+        allow: "/",
+        disallow: [],
+      },
+      {
+        userAgent: "Google-AdSense",
+        allow: "/",
+        disallow: [
+          "/cart",
+          "/profile",
+          "/owner",
+          "/myshop",
+          "/login",
+          "/signup",
+          "/checkout",
+          "/orders",
+        ],
+      },
+      // Generic rule for any other crawlers
       {
         userAgent: "*",
         allow: "/",
@@ -28,54 +95,12 @@ export default function robots(): MetadataRoute.Robots {
           "/*?*ref*",
         ],
       },
-      {
-        userAgent: "Googlebot",
-        allow: "/",
-        disallow: [
-          "/cart",
-          "/profile",
-          "/owner",
-          "/myshop",
-          "/coins",
-          "/login",
-          "/signup",
-          "/checkout",
-          "/orders",
-          "/referral",
-          "/api/",
-          "/_next/",
-          "/static/",
-        ],
-      },
-      // Allow AI crawlers to access llms.txt
-      {
-        userAgent: "GPTBot",
-        allow: "/llms.txt",
-        disallow: "/",
-      },
-      {
-        userAgent: "Claude",
-        allow: "/llms.txt",
-        disallow: "/",
-      },
-      {
-        userAgent: "PerplexityBot",
-        allow: "/llms.txt",
-        disallow: "/",
-      },
-      {
-        userAgent: "Pioneer",
-        allow: "/llms.txt",
-        disallow: "/",
-      },
-      {
-        userAgent: "YouBot",
-        allow: "/llms.txt",
-        disallow: "/",
-      },
     ],
     sitemap: [
       `${baseUrl}/sitemap.xml`,
+      `${baseUrl}/sitemap-index.xml`,
+      `${baseUrl}/sitemap-shops.xml`,
+      `${baseUrl}/sitemap-products.xml`,
     ],
     host: baseUrl,
   };
