@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 const API_BASE = "https://api.avapp.in";
 const BASE_URL = "https://tegami.avapp.in";
 
-async function fetchAllSitemapUrls(): Promise<{
+async function getSitemapData(): Promise<{
   shops: Array<{ id: string; updated_at: string | Date | null }>;
-  products: Array<{ id: string; updated_at: string | Date | null }>;
+  products: Array<{ id: string; updated_at: string | Date | null; shop_id?: string }>;
 }> {
   try {
     const res = await fetch(`${API_BASE}/public/sitemap-urls`, {
@@ -14,7 +14,7 @@ async function fetchAllSitemapUrls(): Promise<{
     if (!res.ok) return { shops: [], products: [] };
     return res.json();
   } catch (e) {
-    console.error("Failed to fetch sitemap URLs:", e);
+    console.error("Failed to fetch sitemap data:", e);
     return { shops: [], products: [] };
   }
 }
@@ -22,9 +22,8 @@ async function fetchAllSitemapUrls(): Promise<{
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
 
-  // Static routes
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${BASE_URL}`, lastModified: now, changeFrequency: "daily", priority: 1 },
+    { url: BASE_URL, lastModified: now, changeFrequency: "daily", priority: 1.0 },
     { url: `${BASE_URL}/welcome`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     { url: `${BASE_URL}/shops`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${BASE_URL}/deals`, lastModified: now, changeFrequency: "daily", priority: 0.8 },
@@ -41,16 +40,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE_URL}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
   ];
 
-  // Fetch dynamic routes from backend
-  const { shops, products } = await fetchAllSitemapUrls();
+  const { shops, products } = await getSitemapData();
 
-  // Helper to format dates
   const formatDate = (date: string | Date | null): Date => {
     if (!date) return now;
-    return typeof date === "string" ? new Date(date) : date;
+    if (typeof date === "string") return new Date(date);
+    return date;
   };
 
-  // Shop routes
   const shopRoutes: MetadataRoute.Sitemap = shops.map(shop => ({
     url: `${BASE_URL}/shop/${shop.id}`,
     lastModified: formatDate(shop.updated_at),
@@ -58,7 +55,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  // Product routes
   const productRoutes: MetadataRoute.Sitemap = products.map(product => ({
     url: `${BASE_URL}/product/${product.id}`,
     lastModified: formatDate(product.updated_at),
